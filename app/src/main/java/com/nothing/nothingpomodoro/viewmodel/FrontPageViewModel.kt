@@ -1,0 +1,669 @@
+package com.nothing.nothingpomodoro.viewmodel
+
+import android.util.Log
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.nothing.nothingpomodoro.model.Task
+import com.nothing.nothingpomodoro.model.TimerMode
+import java.util.UUID
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+private const val TAG = "NothingPomodoro"
+
+data class FrontPageUiState(
+    val tasks: List<Task> = emptyList(),
+    val selectedTaskId: String? = null,
+    val currentMode: TimerMode = TimerMode.ACTIVITY,
+    val currentSet: Int = 1,
+    val timerMinutes: Int = 30,
+    val timerSeconds: Int = 0,
+    val isTimerRunning: Boolean = false,
+    val isTimerPaused: Boolean = false,
+    val isGlyphEnabled: Boolean = false,
+    val restMinutes: Int = 0,
+    val restSeconds: Int = 0,
+    val keepScreenAwake: Boolean = false,
+    val alwaysOnDisplay: Boolean = false,
+    val isFocusMode: Boolean = false,
+    val isRestMinutesScrolling: Boolean = false,
+    val previousModeBeforeRest: TimerMode = TimerMode.ACTIVITY,
+    val showTaskDialog: Boolean = false,
+    val editingTaskId: String? = null,
+    val allSetsComplete: Boolean = false,
+    val selectedIconSvg: String? = null,
+    val isAodVisible: Boolean = false
+) {
+    val selectedTask: Task?
+        get() = tasks.find { it.id == selectedTaskId }
+
+    val canAccessRest: Boolean
+        get() = !isTimerRunning
+
+    val showNavigationDots: Boolean
+        get() = !isTimerRunning
+
+    val showTaskList: Boolean
+        get() = currentMode != TimerMode.REST && !isTimerRunning
+
+    val pillLabel: String
+        get() = when (currentMode) {
+            TimerMode.ACTIVITY -> "Activity"
+            TimerMode.SHORT_BREAK -> "Break"
+            TimerMode.REST -> "Rest"
+        }
+}
+
+class FrontPageViewModel : ViewModel() {
+
+    private val _uiState = MutableStateFlow(FrontPageUiState())
+    val uiState: StateFlow<FrontPageUiState> = _uiState.asStateFlow()
+
+    private val _sessions = MutableStateFlow<List<com.nothing.nothingpomodoro.model.SessionRecord>>(emptyList())
+
+    var autoStartSession: Boolean = false
+        private set
+    var skipBreak: Boolean = false
+        private set
+
+    fun updateSettings(
+        autoStart: Boolean,
+        skip: Boolean,
+        keepAwake: Boolean,
+        alwaysOnDisplay: Boolean = false
+    ) {
+        autoStartSession = autoStart
+        skipBreak = skip
+        _uiState.update { it.copy(keepScreenAwake = keepAwake, alwaysOnDisplay = alwaysOnDisplay) }
+    }
+
+    fun getBackupData(): com.nothing.nothingpomodoro.model.BackupData {
+        return com.nothing.nothingpomodoro.model.BackupData(
+            tasks = _uiState.value.tasks,
+            sessions = _sessions.value
+        )
+    }
+
+    fun restoreBackup(data: com.nothing.nothingpomodoro.model.BackupData) {
+        timerJob?.cancel()
+        _sessions.value = data.sessions
+        val firstTask = data.tasks.firstOrNull()
+        timeLeftSeconds = firstTask?.workDuration ?: 30 * 60
+        _uiState.update {
+            it.copy(
+                tasks = data.tasks,
+                selectedTaskId = firstTask?.id,
+                currentSet = firstTask?.currentSet ?: 1,
+                currentMode = TimerMode.ACTIVITY,
+                isTimerRunning = false,
+                isTimerPaused = false,
+                allSetsComplete = false,
+                timerMinutes = (firstTask?.workDuration ?: 30 * 60) / 60,
+                timerSeconds = (firstTask?.workDuration ?: 30 * 60) % 60
+            )
+        }
+    }
+
+    private var timeLeftSeconds: Int = 30 * 60
+    private var timerJob: Job? = null
+
+    init {
+        val study = Task(
+            id = UUID.randomUUID().toString(),
+            name = "Study",
+            iconSvg = null,
+            workDuration = 30 * 60,
+            breakDuration = 5 * 60,
+            totalSets = 4
+        )
+        val work = Task(
+            id = UUID.randomUUID().toString(),
+            name = "Work",
+            iconSvg = null,
+            workDuration = 25 * 60,
+            breakDuration = 5 * 60,
+            totalSets = 2
+        )
+        timeLeftSeconds = study.workDuration
+        _uiState.update {
+            it.copy(
+                tasks = listOf(study, work),
+                selectedTaskId = study.id,
+                timerMinutes = study.workDuration / 60,
+                timerSeconds = study.workDuration % 60
+            )
+        }
+    }
+
+    fun togglePlayPause() {
+        val state = _uiState.value
+        if (state.allSetsComplete) return
+
+        if (state.isTimerRunning) {
+            saveProgress("paused")
+            stopCountdown(paused = true)
+            _uiState.update { it.copy(isAodVisible = false) }
+            return
+        }
+
+        if (state.currentMode == TimerMode.REST) {
+            _uiState.update { it.copy(isRestMinutesScrolling = false) }
+            startCountdown()
+            return
+        }
+
+        if (state.currentMode != TimerMode.REST) {
+            _uiState.update {
+                it.copy(
+                    isTimerPaused = false,
+                    isFocusMode = false,
+                    allSetsComplete = false
+                )
+            }
+            startCountdown()
+        }
+    }
+
+    fun restart() {
+        timerJob?.cancel()
+        val duration = fullDurationForCurrentMode()
+        timeLeftSeconds = duration
+        _uiState.update {
+            it.copy(
+                isTimerRunning = false,
+                isTimerPaused = false,
+                timerMinutes = duration / 60,
+                timerSeconds = duration % 60,
+                isAodVisible = false
+            )
+        }
+    }
+
+    fun skip() {
+        val state = _uiState.value
+        saveProgress("skipped")
+
+        when (state.currentMode) {
+            TimerMode.ACTIVITY -> {
+                stopCountdown(paused = false)
+                _uiState.update { it.copy(isAodVisible = false) }
+                enterShortBreak(autoStart = false)
+            }
+            TimerMode.SHORT_BREAK -> {
+                stopCountdown(paused = false)
+                _uiState.update { it.copy(isAodVisible = false) }
+                advanceToNextWorkSet(autoStart = false)
+            }
+            TimerMode.REST -> {
+                stopCountdown(paused = false)
+                _uiState.update { it.copy(isAodVisible = false) }
+                exitRestToFreshActivity()
+            }
+        }
+    }
+
+    fun selectTask(taskId: String) {
+        val task = _uiState.value.tasks.find { it.id == taskId } ?: return
+        timerJob?.cancel()
+
+        val resetTask = task.copy(currentSet = 1)
+        updateTask(resetTask)
+
+        timeLeftSeconds = resetTask.workDuration
+        _uiState.update {
+            it.copy(
+                selectedTaskId = taskId,
+                currentSet = 1,
+                currentMode = TimerMode.ACTIVITY,
+                isTimerRunning = false,
+                isTimerPaused = false,
+                isFocusMode = false,
+                allSetsComplete = false,
+                timerMinutes = resetTask.workDuration / 60,
+                timerSeconds = resetTask.workDuration % 60,
+                restMinutes = 0,
+                restSeconds = 0
+            )
+        }
+    }
+
+    fun setGlyphEnabled(enabled: Boolean) {
+        _uiState.update { it.copy(isGlyphEnabled = enabled) }
+    }
+
+    fun setKeepScreenAwake(enabled: Boolean) {
+        _uiState.update { it.copy(keepScreenAwake = enabled) }
+    }
+
+    fun setAodVisible(visible: Boolean) {
+        _uiState.update { it.copy(isAodVisible = visible) }
+    }
+
+    fun toggleFocusMode() {
+        if (!_uiState.value.keepScreenAwake) return
+        _uiState.update { it.copy(isFocusMode = !it.isFocusMode) }
+    }
+
+    fun onPillSwipeLeft() {
+        val state = _uiState.value
+        if (!state.canAccessRest || state.currentMode == TimerMode.REST) return
+
+        timerJob?.cancel()
+        // If restMinutes is 0, default to 5 minutes, otherwise use the saved value
+        val restDuration = if (state.restMinutes == 0) 5 * 60 else state.restMinutes * 60
+        timeLeftSeconds = restDuration
+
+        _uiState.update {
+            it.copy(
+                previousModeBeforeRest = state.currentMode,
+                currentMode = TimerMode.REST,
+                isTimerRunning = false,
+                isTimerPaused = false,
+                timerMinutes = restDuration / 60,
+                timerSeconds = restDuration % 60,
+                restMinutes = restDuration / 60,
+                restSeconds = 0
+            )
+        }
+    }
+
+    fun onPillSwipeRight() {
+        val state = _uiState.value
+        if (!state.canAccessRest || state.currentMode != TimerMode.REST) return
+
+        timerJob?.cancel()
+        val mode = state.previousModeBeforeRest
+        val duration = durationForMode(mode)
+        timeLeftSeconds = duration
+
+        _uiState.update {
+            it.copy(
+                currentMode = mode,
+                isTimerRunning = false,
+                isTimerPaused = false,
+                timerMinutes = duration / 60,
+                timerSeconds = duration % 60,
+                isRestMinutesScrolling = false
+            )
+        }
+    }
+
+    fun onMinutesDoubleTap() {
+        val state = _uiState.value
+        if (state.currentMode != TimerMode.REST || state.isTimerRunning) return
+        _uiState.update { it.copy(isRestMinutesScrolling = !it.isRestMinutesScrolling) }
+    }
+
+    fun adjustRestMinutes(delta: Int) {
+        _uiState.update { state ->
+            val newMinutes = (state.restMinutes + delta + 60) % 60
+            val newDuration = newMinutes * 60
+            if (state.currentMode == TimerMode.REST && !state.isTimerRunning) {
+                timeLeftSeconds = newDuration
+            }
+            state.copy(
+                restMinutes = newMinutes,
+                restSeconds = 0,
+                timerMinutes = if (state.currentMode == TimerMode.REST && !state.isTimerRunning) {
+                    newMinutes
+                } else {
+                    state.timerMinutes
+                },
+                timerSeconds = if (state.currentMode == TimerMode.REST && !state.isTimerRunning) {
+                    0
+                } else {
+                    state.timerSeconds
+                }
+            )
+        }
+    }
+
+    fun onRestMinutesScrollDrag(totalDrag: Float) {
+        if (!_uiState.value.isRestMinutesScrolling) return
+        when {
+            totalDrag < -80f -> {
+                adjustRestMinutes(1)
+            }
+            totalDrag > 80f -> {
+                adjustRestMinutes(-1)
+            }
+        }
+    }
+
+    fun showAddTaskDialog() {
+        _uiState.update { it.copy(showTaskDialog = true, editingTaskId = null) }
+    }
+
+    fun showEditTaskDialog(taskId: String) {
+        Log.d(TAG, "showEditTaskDialog called with taskId: $taskId")
+        _uiState.update { it.copy(showTaskDialog = true, editingTaskId = taskId) }
+    }
+
+    fun dismissTaskDialog() {
+        _uiState.update { it.copy(showTaskDialog = false, editingTaskId = null) }
+    }
+
+    fun pickIcon() {
+        // This function will be called when the user clicks the icon picker button
+        // The actual file picker implementation needs to be done in the Activity/Fragment
+        // using ActivityResultContracts.GetContent() to select SVG files
+        // For now, this is a placeholder that will be connected to the Activity
+    }
+
+    fun setSelectedIconSvg(svgContent: String?) {
+        _uiState.update { it.copy(selectedIconSvg = svgContent) }
+    }
+
+    fun saveTask(
+        name: String,
+        iconSvg: String?,
+        workMinutes: Int,
+        breakMinutes: Int,
+        totalSets: Int
+    ) {
+        val workDuration = (workMinutes * 60).coerceIn(1, 3599)
+        val breakDuration = (breakMinutes * 60).coerceIn(1, 3599)
+        val sets = totalSets.coerceIn(1, 10)
+
+        val state = _uiState.value
+        if (state.editingTaskId != null) {
+            val existing = state.tasks.find { it.id == state.editingTaskId } ?: return
+            val updated = existing.copy(
+                name = name,
+                iconSvg = iconSvg,
+                workDuration = workDuration,
+                breakDuration = breakDuration,
+                totalSets = sets,
+                currentSet = existing.currentSet.coerceAtMost(sets)
+            )
+            updateTask(updated)
+            if (state.selectedTaskId == updated.id && !state.isTimerRunning) {
+                selectTask(updated.id)
+            }
+        } else {
+            val newTask = Task(
+                id = UUID.randomUUID().toString(),
+                name = name,
+                iconSvg = iconSvg,
+                workDuration = workDuration,
+                breakDuration = breakDuration,
+                totalSets = sets
+            )
+            _uiState.update { it.copy(tasks = it.tasks + newTask) }
+        }
+        dismissTaskDialog()
+    }
+
+    fun deleteTask(taskId: String) {
+        val state = _uiState.value
+        val taskToDelete = state.tasks.find { it.id == taskId } ?: return
+
+        Log.d(TAG, "Deleting task: ${taskToDelete.name}, id: $taskId")
+
+        // Remove the task from the list
+        val remainingTasks = state.tasks.filter { it.id != taskId }
+
+        // If the deleted task was selected, handle selection
+        if (state.selectedTaskId == taskId) {
+            timerJob?.cancel()
+            if (remainingTasks.isNotEmpty()) {
+                // Select the first remaining task without resetting it
+                val newSelectedTask = remainingTasks.first()
+                timeLeftSeconds = newSelectedTask.workDuration
+                _uiState.update {
+                    it.copy(
+                        selectedTaskId = newSelectedTask.id,
+                        tasks = remainingTasks,
+                        currentSet = newSelectedTask.currentSet,
+                        currentMode = TimerMode.ACTIVITY,
+                        isTimerRunning = false,
+                        isTimerPaused = false,
+                        isFocusMode = false,
+                        allSetsComplete = false,
+                        timerMinutes = newSelectedTask.workDuration / 60,
+                        timerSeconds = newSelectedTask.workDuration % 60,
+                        restMinutes = 0,
+                        restSeconds = 0
+                    )
+                }
+                Log.d(TAG, "Selected new task: ${newSelectedTask.name}, id: ${newSelectedTask.id}")
+            } else {
+                // No tasks left, clear everything
+                _uiState.update {
+                    it.copy(
+                        selectedTaskId = null,
+                        tasks = remainingTasks,
+                        isTimerRunning = false,
+                        isTimerPaused = false,
+                        timerMinutes = 30,
+                        timerSeconds = 0
+                    )
+                }
+                Log.d(TAG, "No tasks left, cleared selection")
+            }
+        } else {
+            // Task was not selected, just remove it
+            _uiState.update { it.copy(tasks = remainingTasks) }
+            Log.d(TAG, "Task was not selected, just removed from list")
+        }
+
+        dismissTaskDialog()
+    }
+
+    private fun startCountdown() {
+        timerJob?.cancel()
+        _uiState.update { it.copy(isTimerRunning = true, isTimerPaused = false) }
+        timerJob = viewModelScope.launch {
+            while (_uiState.value.isTimerRunning && timeLeftSeconds > 0) {
+                delay(1000)
+                timeLeftSeconds -= 1
+                emitTime()
+            }
+            if (_uiState.value.isTimerRunning && timeLeftSeconds <= 0) {
+                onTimerCompleted()
+            }
+        }
+    }
+
+    private fun stopCountdown(paused: Boolean) {
+        timerJob?.cancel()
+        _uiState.update {
+            it.copy(
+                isTimerRunning = false,
+                isTimerPaused = paused
+            )
+        }
+    }
+
+    private fun onTimerCompleted() {
+        saveProgress("completed")
+        val autoStart = autoStartSession
+        val task = _uiState.value.selectedTask
+        val isLastSet = task?.let { it.currentSet >= it.totalSets } ?: false
+
+        // Only exit AOD if autoStart is disabled OR if this is the last set
+        if (!autoStart || isLastSet) {
+            _uiState.update { it.copy(isAodVisible = false) }
+        }
+
+        when (_uiState.value.currentMode) {
+            TimerMode.ACTIVITY -> {
+                if (skipBreak) {
+                    advanceToNextWorkSet(autoStart = autoStart)
+                } else {
+                    enterShortBreak(autoStart = autoStart)
+                }
+            }
+            TimerMode.SHORT_BREAK -> advanceToNextWorkSet(autoStart = autoStart)
+            TimerMode.REST -> {
+                stopCountdown(paused = false)
+                exitRestToFreshActivity()
+            }
+        }
+    }
+
+    private fun enterShortBreak(autoStart: Boolean) {
+        val task = _uiState.value.selectedTask ?: return
+        timeLeftSeconds = task.breakDuration
+        _uiState.update {
+            it.copy(
+                currentMode = TimerMode.SHORT_BREAK,
+                timerMinutes = task.breakDuration / 60,
+                timerSeconds = task.breakDuration % 60,
+                isTimerRunning = false,
+                isTimerPaused = false
+            )
+        }
+        if (autoStart) startCountdown()
+    }
+
+    private fun advanceToNextWorkSet(autoStart: Boolean) {
+        val task = _uiState.value.selectedTask ?: return
+        if (task.currentSet >= task.totalSets) {
+            stopCountdown(paused = false)
+            _uiState.update { it.copy(allSetsComplete = true) }
+            return
+        }
+
+        val nextSet = task.currentSet + 1
+        val updated = task.copy(currentSet = nextSet)
+        updateTask(updated)
+
+        timeLeftSeconds = updated.workDuration
+        _uiState.update {
+            it.copy(
+                currentMode = TimerMode.ACTIVITY,
+                timerMinutes = updated.workDuration / 60,
+                timerSeconds = updated.workDuration % 60,
+                isTimerRunning = false,
+                isTimerPaused = false,
+                allSetsComplete = false,
+                currentSet = nextSet
+            )
+        }
+        if (autoStart) startCountdown()
+    }
+
+    private fun exitRestToFreshActivity() {
+        val task = _uiState.value.selectedTask
+        val resetTask = task?.copy(currentSet = 1)
+        if (resetTask != null) updateTask(resetTask)
+
+        val duration = resetTask?.workDuration ?: (_uiState.value.selectedTask?.workDuration ?: 30 * 60)
+        timeLeftSeconds = duration
+
+        _uiState.update {
+            it.copy(
+                currentMode = TimerMode.ACTIVITY,
+                restMinutes = 0,
+                restSeconds = 0,
+                isRestMinutesScrolling = false,
+                allSetsComplete = false,
+                timerMinutes = duration / 60,
+                timerSeconds = duration % 60,
+                isTimerRunning = false,
+                isTimerPaused = false
+            )
+        }
+    }
+
+    private fun fullDurationForCurrentMode(): Int = durationForMode(_uiState.value.currentMode)
+
+    private fun durationForMode(mode: TimerMode): Int {
+        val state = _uiState.value
+        val task = state.selectedTask
+        return when (mode) {
+            TimerMode.ACTIVITY -> task?.workDuration ?: 30 * 60
+            TimerMode.SHORT_BREAK -> task?.breakDuration ?: 5 * 60
+            TimerMode.REST -> state.restMinutes * 60 + state.restSeconds
+        }
+    }
+
+    private fun saveProgress(reason: String) {
+        val state = _uiState.value
+        val task = state.selectedTask ?: return
+        val fullDuration = when (state.currentMode) {
+            TimerMode.ACTIVITY -> task.workDuration
+            TimerMode.SHORT_BREAK -> task.breakDuration
+            TimerMode.REST -> state.restMinutes * 60 + state.restSeconds
+        }
+        val completed = when (reason) {
+            "completed" -> fullDuration
+            else -> (fullDuration - timeLeftSeconds).coerceAtLeast(0)
+        }
+
+        val updated = task.copy(totalSecondsCompleted = task.totalSecondsCompleted + completed)
+        updateTask(updated)
+
+        val session = com.nothing.nothingpomodoro.model.SessionRecord(
+            date = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", java.util.Locale.US)
+                .format(java.util.Date()),
+            taskId = task.id,
+            workSeconds = if (state.currentMode == TimerMode.ACTIVITY) completed else 0,
+            breakSeconds = if (state.currentMode == TimerMode.SHORT_BREAK) completed else 0
+        )
+        _sessions.update { it + session }
+
+        Log.d(
+            TAG,
+            "reason=$reason mode=${state.currentMode} task=${task.name} " +
+                "completedSeconds=$completed totalSaved=${updated.totalSecondsCompleted}"
+        )
+    }
+
+    private fun updateTask(task: Task) {
+        _uiState.update { state ->
+            state.copy(tasks = state.tasks.map { if (it.id == task.id) task else it })
+        }
+    }
+
+    fun resetAfterCompletion() {
+        val task = _uiState.value.selectedTask ?: return
+        val resetTask = task.copy(currentSet = 1)
+        updateTask(resetTask)
+
+        timeLeftSeconds = resetTask.workDuration
+        _uiState.update {
+            it.copy(
+                currentSet = 1,
+                timerMinutes = resetTask.workDuration / 60,
+                timerSeconds = resetTask.workDuration % 60,
+                allSetsComplete = false,
+                isTimerRunning = false
+            )
+        }
+    }
+
+    private fun emitTime() {
+        // Exit AOD when 3 seconds or less remaining
+        // If Auto Start Session or Skip Break is enabled, only exit AOD on the last set
+        val isLastSet = _uiState.value.selectedTask?.let { it.currentSet >= it.totalSets } ?: false
+        val shouldExitAod = if (autoStartSession || skipBreak) {
+            // Only exit AOD on the last set when auto-start is enabled
+            isLastSet
+        } else {
+            // Exit AOD on any timer when auto-start is disabled
+            true
+        }
+
+        if (timeLeftSeconds <= 3 && _uiState.value.isAodVisible && shouldExitAod) {
+            _uiState.update { it.copy(isAodVisible = false) }
+        }
+        _uiState.update {
+            it.copy(
+                timerMinutes = timeLeftSeconds / 60,
+                timerSeconds = timeLeftSeconds % 60
+            )
+        }
+    }
+
+    override fun onCleared() {
+        timerJob?.cancel()
+        super.onCleared()
+    }
+}

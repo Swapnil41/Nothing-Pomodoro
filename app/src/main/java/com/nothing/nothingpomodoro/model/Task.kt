@@ -1,0 +1,19 @@
+package com.nothing.nothingpomodoro.model
+
+data class Task(
+    val id: String,
+    val name: String,
+    val iconSvg: String? = null, // SVG path data or null if no icon
+    val workDuration: Int,
+    val breakDuration: Int,
+    val totalSets: Int,
+    val currentSet: Int = 1,
+    val totalSecondsCompleted: Int = 0
+) {
+    init {
+        require(workDuration in 1..3599) { "workDuration must be 1..3599 seconds" }
+        require(breakDuration in 1..3599) { "breakDuration must be 1..3599 seconds" }
+        require(totalSets in 1..10) { "totalSets must be 1..10" }
+        require(currentSet in 1..totalSets) { "currentSet must be within totalSets" }
+    }
+}
