@@ -672,7 +672,7 @@ private fun FrontPageContent(
                             Text(
                                 text = "Add Activity",
                                 fontFamily = NType82FontFamily,
-                                fontSize = 16.sp,
+                                fontSize = 20.sp,
                                 color = PaperWhite,
                                 modifier = Modifier.padding(start = 12.dp, top = 8.dp, bottom = 5.dp)
                             )
@@ -896,7 +896,7 @@ private fun FrontPageContent(
                         Text(
                             text = "Glyph Interface",
                             fontFamily = NType82FontFamily,
-                            fontSize = 16.sp,
+                            fontSize = 20.sp,
                             color = PaperWhite,
                             modifier = Modifier
                                 .weight(1f)
@@ -1048,7 +1048,7 @@ private fun TaskListRow(
         Text(
             text = task.name,
             fontFamily = NType82FontFamily,
-            fontSize = 16.sp,
+            fontSize = 20.sp,
             color = PaperWhite,
             modifier = Modifier.weight(1f)
             .padding(start = 12.dp)
@@ -1123,7 +1123,7 @@ private fun TaskDialog(
                 Text(
                     text = "Activity Name",
                     fontFamily = NType82FontFamily,
-                    fontSize = 17.sp,
+                    fontSize = 20.sp,
                     color = PaperWhite,
                     modifier = Modifier
                         .padding(bottom = 8.dp, start = 16.dp, end = 16.dp)

@@ -1,5 +1,10 @@
 package com.nothing.nothingpomodoro.viewmodel
 
+import android.content.Context
+import android.media.MediaPlayer
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.Build
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -59,7 +64,7 @@ data class FrontPageUiState(
         }
 }
 
-class FrontPageViewModel : ViewModel() {
+class FrontPageViewModel(private val context: Context) : ViewModel() {
 
     private val _uiState = MutableStateFlow(FrontPageUiState())
     val uiState: StateFlow<FrontPageUiState> = _uiState.asStateFlow()
@@ -70,15 +75,27 @@ class FrontPageViewModel : ViewModel() {
         private set
     var skipBreak: Boolean = false
         private set
+    var beepSound: Boolean = true
+        private set
+    var timerEndReminder: Boolean = true
+        private set
+    var hapticFeedback: Boolean = false
+        private set
 
     fun updateSettings(
         autoStart: Boolean,
         skip: Boolean,
         keepAwake: Boolean,
-        alwaysOnDisplay: Boolean = false
+        alwaysOnDisplay: Boolean = false,
+        beepSound: Boolean = true,
+        timerEndReminder: Boolean = true,
+        hapticFeedback: Boolean = false
     ) {
         autoStartSession = autoStart
         skipBreak = skip
+        this.beepSound = beepSound
+        this.timerEndReminder = timerEndReminder
+        this.hapticFeedback = hapticFeedback
         _uiState.update { it.copy(keepScreenAwake = keepAwake, alwaysOnDisplay = alwaysOnDisplay) }
     }
 
@@ -111,6 +128,88 @@ class FrontPageViewModel : ViewModel() {
 
     private var timeLeftSeconds: Int = 30 * 60
     private var timerJob: Job? = null
+    private val vibrator = context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+    private var startReminderPlayed: Boolean = false
+    private var currentMediaPlayer: MediaPlayer? = null
+    private var audioPlaybackJob: Job? = null
+    private var startReminderSecondsPlayed: MutableSet<Int> = mutableSetOf()
+    private var initialDuration: Int = 30 * 60
+
+    private fun playDefaultReminderAudio(resourceId: Int, repeatCount: Int = 3) {
+        audioPlaybackJob?.cancel()
+        currentMediaPlayer?.release()
+        currentMediaPlayer = null
+        
+        audioPlaybackJob = viewModelScope.launch {
+            repeat(repeatCount) {
+                try {
+                    val mediaPlayer = MediaPlayer.create(context, resourceId)
+                    currentMediaPlayer = mediaPlayer
+                    mediaPlayer?.start()
+                    if (hapticFeedback) {
+                        playReminderVibration()
+                    }
+                    mediaPlayer?.setOnCompletionListener {
+                        mediaPlayer.release()
+                        if (currentMediaPlayer == mediaPlayer) {
+                            currentMediaPlayer = null
+                        }
+                    }
+                    delay(1000) // 1 second between repetitions
+                } catch (e: Exception) {
+                    Log.e(TAG, "Error playing default audio: ${e.message}")
+                }
+            }
+        }
+    }
+
+    private fun playSingleReminderAudio(resourceId: Int) {
+        audioPlaybackJob?.cancel()
+        currentMediaPlayer?.release()
+        currentMediaPlayer = null
+        
+        try {
+            val mediaPlayer = MediaPlayer.create(context, resourceId)
+            currentMediaPlayer = mediaPlayer
+            mediaPlayer?.start()
+            mediaPlayer?.setOnCompletionListener {
+                mediaPlayer.release()
+                if (currentMediaPlayer == mediaPlayer) {
+                    currentMediaPlayer = null
+                }
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Error playing single audio: ${e.message}")
+        }
+    }
+
+    private fun stopAudioPlayback() {
+        audioPlaybackJob?.cancel()
+        audioPlaybackJob = null
+        currentMediaPlayer?.release()
+        currentMediaPlayer = null
+    }
+
+    private fun playReminderVibration() {
+        if (!hapticFeedback) return
+
+        val vibrator = vibrator ?: return
+        if (!vibrator.hasVibrator()) return
+
+        Log.d(TAG, "VIBRATE CALLED")
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            vibrator.vibrate(
+                VibrationEffect.createOneShot(
+                    200,
+                    255
+                )
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            vibrator.vibrate(200)
+        }
+    }
 
     init {
         val study = Task(
@@ -153,6 +252,9 @@ class FrontPageViewModel : ViewModel() {
 
         if (state.currentMode == TimerMode.REST) {
             _uiState.update { it.copy(isRestMinutesScrolling = false) }
+            startReminderPlayed = false
+            startReminderSecondsPlayed.clear()
+            initialDuration = timeLeftSeconds
             startCountdown()
             return
         }
@@ -171,8 +273,12 @@ class FrontPageViewModel : ViewModel() {
 
     fun restart() {
         timerJob?.cancel()
+        stopAudioPlayback()
+        startReminderPlayed = false
+        startReminderSecondsPlayed.clear()
         val duration = fullDurationForCurrentMode()
         timeLeftSeconds = duration
+        initialDuration = duration
         _uiState.update {
             it.copy(
                 isTimerRunning = false,
@@ -210,11 +316,15 @@ class FrontPageViewModel : ViewModel() {
     fun selectTask(taskId: String) {
         val task = _uiState.value.tasks.find { it.id == taskId } ?: return
         timerJob?.cancel()
+        stopAudioPlayback()
+        startReminderPlayed = false
+        startReminderSecondsPlayed.clear()
 
         val resetTask = task.copy(currentSet = 1)
         updateTask(resetTask)
 
         timeLeftSeconds = resetTask.workDuration
+        initialDuration = resetTask.workDuration
         _uiState.update {
             it.copy(
                 selectedTaskId = taskId,
@@ -254,9 +364,13 @@ class FrontPageViewModel : ViewModel() {
         if (!state.canAccessRest || state.currentMode == TimerMode.REST) return
 
         timerJob?.cancel()
+        stopAudioPlayback()
+        startReminderPlayed = false
+        startReminderSecondsPlayed.clear()
         // If restMinutes is 0, default to 5 minutes, otherwise use the saved value
         val restDuration = if (state.restMinutes == 0) 5 * 60 else state.restMinutes * 60
         timeLeftSeconds = restDuration
+        initialDuration = restDuration
 
         _uiState.update {
             it.copy(
@@ -458,6 +572,7 @@ class FrontPageViewModel : ViewModel() {
     private fun startCountdown() {
         timerJob?.cancel()
         _uiState.update { it.copy(isTimerRunning = true, isTimerPaused = false) }
+        
         timerJob = viewModelScope.launch {
             while (_uiState.value.isTimerRunning && timeLeftSeconds > 0) {
                 delay(1000)
@@ -472,6 +587,7 @@ class FrontPageViewModel : ViewModel() {
 
     private fun stopCountdown(paused: Boolean) {
         timerJob?.cancel()
+        stopAudioPlayback()
         _uiState.update {
             it.copy(
                 isTimerRunning = false,
@@ -482,6 +598,7 @@ class FrontPageViewModel : ViewModel() {
 
     private fun onTimerCompleted() {
         saveProgress("completed")
+        stopAudioPlayback()
         val autoStart = autoStartSession
         val task = _uiState.value.selectedTask
         val isLastSet = task?.let { it.currentSet >= it.totalSets } ?: false
@@ -510,6 +627,10 @@ class FrontPageViewModel : ViewModel() {
     private fun enterShortBreak(autoStart: Boolean) {
         val task = _uiState.value.selectedTask ?: return
         timeLeftSeconds = task.breakDuration
+        initialDuration = task.breakDuration
+        stopAudioPlayback()
+        startReminderPlayed = false
+        startReminderSecondsPlayed.clear()
         _uiState.update {
             it.copy(
                 currentMode = TimerMode.SHORT_BREAK,
@@ -535,6 +656,10 @@ class FrontPageViewModel : ViewModel() {
         updateTask(updated)
 
         timeLeftSeconds = updated.workDuration
+        initialDuration = updated.workDuration
+        stopAudioPlayback()
+        startReminderPlayed = false
+        startReminderSecondsPlayed.clear()
         _uiState.update {
             it.copy(
                 currentMode = TimerMode.ACTIVITY,
@@ -654,6 +779,28 @@ class FrontPageViewModel : ViewModel() {
         if (timeLeftSeconds <= 3 && _uiState.value.isAodVisible && shouldExitAod) {
             _uiState.update { it.copy(isAodVisible = false) }
         }
+        
+        // Play timer start reminder during first 3 seconds
+        if (beepSound && !startReminderPlayed) {
+            val secondsFromStart = initialDuration - timeLeftSeconds
+            if (secondsFromStart in 1..3 && !startReminderSecondsPlayed.contains(secondsFromStart)) {
+                Log.d(TAG, "START REMINDER second=$secondsFromStart")
+                playSingleReminderAudio(com.nothing.nothingpomodoro.R.raw.hum_phone)
+                playReminderVibration()
+                startReminderSecondsPlayed.add(secondsFromStart)
+                
+                // Mark as played after 3 seconds
+                if (secondsFromStart == 3) {
+                    startReminderPlayed = true
+                }
+            }
+        }
+        
+        // Play timer end reminder when 3 seconds remaining
+        if (timeLeftSeconds == 3 && timerEndReminder) {
+            playDefaultReminderAudio(com.nothing.nothingpomodoro.R.raw.hum_phone, repeatCount = 3)
+        }
+        
         _uiState.update {
             it.copy(
                 timerMinutes = timeLeftSeconds / 60,
@@ -664,6 +811,7 @@ class FrontPageViewModel : ViewModel() {
 
     override fun onCleared() {
         timerJob?.cancel()
+        stopAudioPlayback()
         super.onCleared()
     }
 }

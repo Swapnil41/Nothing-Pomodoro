@@ -37,7 +37,8 @@ fun NothingPomodoroApp(
     onImportBackup: (onResult: (Uri?) -> Unit) -> Unit = {}
 ) {
     val navController = rememberNavController()
-    val frontPageViewModel: FrontPageViewModel = viewModel()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val frontPageViewModel: FrontPageViewModel = viewModel { FrontPageViewModel(context) }
     val settingsViewModel: SettingsViewModel = viewModel()
 
     val frontState by frontPageViewModel.uiState.collectAsStateWithLifecycle()
@@ -48,7 +49,10 @@ fun NothingPomodoroApp(
             autoStart = settings.autoStartSession,
             skip = settings.skipBreak,
             keepAwake = settings.keepScreenAwake,
-            alwaysOnDisplay = settings.alwaysOnDisplay
+            alwaysOnDisplay = settings.alwaysOnDisplay,
+            beepSound = settings.beepSound,
+            timerEndReminder = settings.timerEndReminder,
+            hapticFeedback = settings.hapticFeedback
         )
     }
 

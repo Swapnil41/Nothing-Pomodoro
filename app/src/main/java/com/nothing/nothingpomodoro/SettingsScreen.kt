@@ -77,25 +77,22 @@ fun SettingsScreen(
         SectionLabel(text = "Timer")
         Spacer(modifier = Modifier.height(10.dp))
 
-        SettingsCard(
-            cornerRadius = 28.dp
-        ) {
-            SettingRow(
-                label = "Auto Start Session",
-                checked = settings.autoStartSession,
-                onCheckedChange = { viewModel.setAutoStartSession(it) },
-                isTopRow = true,
-                isBottomRow = false
-            )
-            Divider()
-            SettingRow(
-                label = "Skip Break",
-                checked = settings.skipBreak,
-                onCheckedChange = { viewModel.setSkipBreak(it) },
-                isTopRow = false,
-                isBottomRow = true
-            )
-        }
+        // Timer Settings Rows
+        SettingRow(
+            label = "Auto Start Session",
+            checked = settings.autoStartSession,
+            onCheckedChange = { viewModel.setAutoStartSession(it) },
+            isFirst = true,
+            isLast = false
+        )
+        Spacer(modifier = Modifier.height(3.dp))
+        SettingRow(
+            label = "Skip Break",
+            checked = settings.skipBreak,
+            onCheckedChange = { viewModel.setSkipBreak(it) },
+            isFirst = false,
+            isLast = true
+        )
 
         Spacer(modifier = Modifier.height(28.dp))
 
@@ -103,32 +100,29 @@ fun SettingsScreen(
         SectionLabel(text = "Display")
         Spacer(modifier = Modifier.height(10.dp))
 
-        SettingsCard(
-            cornerRadius = 28.dp
-        ) {
-            SettingRow(
-                label = "Always On Display",
-                checked = settings.alwaysOnDisplay,
-                onCheckedChange = { if (settings.keepScreenAwake) viewModel.setAlwaysOnDisplay(it) },
-                enabled = settings.keepScreenAwake,
-                isTopRow = true,
-                isBottomRow = false
-            )
-            if (!settings.keepScreenAwake) {
-                HelperText(text = "Requires \"Keep Screen Awake\" to be enabled.")
-            }
-            Divider()
-            SettingRow(
-                label = "Keep The Screen On",
-                checked = settings.keepScreenAwake,
-                onCheckedChange = { 
-                    viewModel.setKeepScreenAwake(it)
-                    if (!it) viewModel.setAlwaysOnDisplay(false)
-                },
-                isTopRow = false,
-                isBottomRow = true
-            )
+        // Display Settings Rows
+        SettingRow(
+            label = "Always On Display",
+            checked = settings.alwaysOnDisplay,
+            onCheckedChange = { if (settings.keepScreenAwake) viewModel.setAlwaysOnDisplay(it) },
+            enabled = settings.keepScreenAwake,
+            isFirst = true,
+            isLast = false
+        )
+        if (!settings.keepScreenAwake) {
+            HelperText(text = "Requires \"Keep The Screen On\" to be enabled.")
         }
+        Spacer(modifier = Modifier.height(3.dp))
+        SettingRow(
+            label = "Keep The Screen On",
+            checked = settings.keepScreenAwake,
+            onCheckedChange = { 
+                viewModel.setKeepScreenAwake(it)
+                if (!it) viewModel.setAlwaysOnDisplay(false)
+            },
+            isFirst = false,
+            isLast = true
+        )
 
         Spacer(modifier = Modifier.height(28.dp))
 
@@ -136,51 +130,48 @@ fun SettingsScreen(
         SectionLabel(text = "Sound")
         Spacer(modifier = Modifier.height(10.dp))
 
-        SettingsCard(
-            cornerRadius = 28.dp
-        ) {
-            SettingRow(
-                label = "Timer Ticking",
-                checked = settings.timerTicking,
-                onCheckedChange = { viewModel.setTimerTicking(it) },
-                isTopRow = true,
-                isBottomRow = false
-            )
-            Divider()
-            SettingRow(
-                label = "Timer Start Reminder",
-                checked = settings.beepSound,
-                onCheckedChange = { viewModel.setBeepSound(it) },
-                isTopRow = false,
-                isBottomRow = false
-            )
-            Divider()
-            SettingRow(
-                label = "Timer End Reminder",
-                checked = settings.timerEndReminder,
-                onCheckedChange = { viewModel.setTimerEndReminder(it) },
-                isTopRow = false,
-                isBottomRow = false
-            )
-            Divider()
-            SettingRow(
-                label = "Haptic Feedback",
-                checked = settings.hapticFeedback,
-                onCheckedChange = { viewModel.setHapticFeedback(it) },
-                isTopRow = false,
-                isBottomRow = false
-            )
-            Divider()
-            MusicPickerRow(
-                label = "Background Music",
-                workAudioUri = settings.workAudioUri,
-                breakAudioUri = settings.breakAudioUri,
-                onPickWorkAudio = { onPickWorkAudio { uri -> uri?.let { viewModel.setWorkAudioUri(it.toString()) } } },
-                onPickBreakAudio = { onPickBreakAudio { uri -> uri?.let { viewModel.setBreakAudioUri(it.toString()) } } },
-                isTopRow = false,
-                isBottomRow = true
-            )
-        }
+        // Sound Settings Rows
+        SettingRow(
+            label = "Timer Ticking",
+            checked = settings.timerTicking,
+            onCheckedChange = { viewModel.setTimerTicking(it) },
+            isFirst = true,
+            isLast = false
+        )
+        Spacer(modifier = Modifier.height(3.dp))
+        SettingRow(
+            label = "Timer Start Reminder",
+            checked = settings.beepSound,
+            onCheckedChange = { viewModel.setBeepSound(it) },
+            isFirst = false,
+            isLast = false
+        )
+        Spacer(modifier = Modifier.height(3.dp))
+        SettingRow(
+            label = "Timer End Reminder",
+            checked = settings.timerEndReminder,
+            onCheckedChange = { viewModel.setTimerEndReminder(it) },
+            isFirst = false,
+            isLast = false
+        )
+        Spacer(modifier = Modifier.height(3.dp))
+        SettingRow(
+            label = "Haptic Feedback",
+            checked = settings.hapticFeedback,
+            onCheckedChange = { viewModel.setHapticFeedback(it) },
+            isFirst = false,
+            isLast = false
+        )
+        Spacer(modifier = Modifier.height(3.dp))
+        MusicPickerRow(
+            label = "Background Music",
+            workAudioUri = settings.workAudioUri,
+            breakAudioUri = settings.breakAudioUri,
+            onPickWorkAudio = { onPickWorkAudio { uri -> uri?.let { viewModel.setWorkAudioUri(it.toString()) } } },
+            onPickBreakAudio = { onPickBreakAudio { uri -> uri?.let { viewModel.setBreakAudioUri(it.toString()) } } },
+            isFirst = false,
+            isLast = true
+        )
 
         Spacer(modifier = Modifier.height(28.dp))
 
@@ -188,23 +179,20 @@ fun SettingsScreen(
         SectionLabel(text = "Data Store")
         Spacer(modifier = Modifier.height(10.dp))
 
-        SettingsCard(
-            cornerRadius = 28.dp
-        ) {
-            ActionRow(
-                label = "Backup Data",
-                onClick = { viewModel.exportBackup(getBackupData()) },
-                isTopRow = true,
-                isBottomRow = false
-            )
-            Divider()
-            ActionRow(
-                label = "Import Data",
-                onClick = { onImportBackup { uri -> uri?.let { viewModel.importBackup(it.toString()) { } } } },
-                isTopRow = false,
-                isBottomRow = true
-            )
-        }
+        // Data Store Rows
+        ActionRow(
+            label = "Backup Data",
+            onClick = { viewModel.exportBackup(getBackupData()) },
+            isFirst = true,
+            isLast = false
+        )
+        Spacer(modifier = Modifier.height(3.dp))
+        ActionRow(
+            label = "Import Data",
+            onClick = { onImportBackup { uri -> uri?.let { viewModel.importBackup(it.toString()) { } } } },
+            isFirst = false,
+            isLast = true
+        )
 
         Spacer(modifier = Modifier.height(40.dp))
     }
@@ -241,45 +229,34 @@ fun SettingRow(
     label: String,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
-    isTopRow: Boolean,
-    isBottomRow: Boolean,
+    isFirst: Boolean,
+    isLast: Boolean,
     enabled: Boolean = true
 ) {
-    val cornerRadius = when {
-        isTopRow && isBottomRow -> 28.dp
-        isTopRow -> RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
-        isBottomRow -> RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp)
-        else -> 0.dp
-    }
-
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .height(68.dp)
-            .then(
-                if (isTopRow && isBottomRow) {
-                    Modifier.clip(RoundedCornerShape(28.dp))
-                } else if (isTopRow) {
-                    Modifier.clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
-                } else if (isBottomRow) {
-                    Modifier.clip(RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp))
-                } else {
-                    Modifier
-                }
+            .clip(
+                RoundedCornerShape(
+                    topStart = if (isFirst) 19.dp else 4.dp,
+                    topEnd = if (isFirst) 19.dp else 4.dp,
+                    bottomStart = if (isLast) 19.dp else 4.dp,
+                    bottomEnd = if (isLast) 19.dp else 4.dp
+                )
             )
             .background(SettingsCardGrey)
-            .padding(horizontal = 24.dp, vertical = 0.dp),
+            .padding(horizontal = 16.dp, vertical = 0.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
             text = label,
             fontFamily = NType82FontFamily,
-            fontSize = 16.sp,
+            fontSize = 20.sp,
             color = if (enabled) PaperWhite else PaperWhite.copy(alpha = 0.4f),
             modifier = Modifier.weight(1f)
         )
-        Spacer(modifier = Modifier.width(16.dp))
         Switch(
             checked = checked,
             onCheckedChange = onCheckedChange,
@@ -299,27 +276,24 @@ fun MusicPickerRow(
     breakAudioUri: String?,
     onPickWorkAudio: () -> Unit,
     onPickBreakAudio: () -> Unit,
-    isTopRow: Boolean,
-    isBottomRow: Boolean
+    isFirst: Boolean,
+    isLast: Boolean
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .height(68.dp)
-            .then(
-                if (isTopRow && isBottomRow) {
-                    Modifier.clip(RoundedCornerShape(28.dp))
-                } else if (isTopRow) {
-                    Modifier.clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
-                } else if (isBottomRow) {
-                    Modifier.clip(RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp))
-                } else {
-                    Modifier
-                }
+            .clip(
+                RoundedCornerShape(
+                    topStart = if (isFirst) 19.dp else 4.dp,
+                    topEnd = if (isFirst) 19.dp else 4.dp,
+                    bottomStart = if (isLast) 19.dp else 4.dp,
+                    bottomEnd = if (isLast) 19.dp else 4.dp
+                )
             )
             .background(SettingsCardGrey)
             .clickable { onPickWorkAudio() }
-            .padding(horizontal = 24.dp, vertical = 0.dp),
+            .padding(horizontal = 16.dp, vertical = 0.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -330,7 +304,7 @@ fun MusicPickerRow(
             Text(
                 text = label,
                 fontFamily = NType82FontFamily,
-                fontSize = 16.sp,
+                fontSize = 20.sp,
                 color = PaperWhite
             )
             if (workAudioUri != null || breakAudioUri != null) {
@@ -346,7 +320,6 @@ fun MusicPickerRow(
                 )
             }
         }
-        Spacer(modifier = Modifier.width(16.dp))
         Box(
             modifier = Modifier
                 .size(33.dp)
@@ -370,34 +343,31 @@ fun MusicPickerRow(
 fun ActionRow(
     label: String,
     onClick: () -> Unit,
-    isTopRow: Boolean,
-    isBottomRow: Boolean
+    isFirst: Boolean,
+    isLast: Boolean
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .height(68.dp)
-            .then(
-                if (isTopRow && isBottomRow) {
-                    Modifier.clip(RoundedCornerShape(28.dp))
-                } else if (isTopRow) {
-                    Modifier.clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
-                } else if (isBottomRow) {
-                    Modifier.clip(RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp))
-                } else {
-                    Modifier
-                }
+            .clip(
+                RoundedCornerShape(
+                    topStart = if (isFirst) 19.dp else 4.dp,
+                    topEnd = if (isFirst) 19.dp else 4.dp,
+                    bottomStart = if (isLast) 19.dp else 4.dp,
+                    bottomEnd = if (isLast) 19.dp else 4.dp
+                )
             )
             .background(SettingsCardGrey)
             .clickable { onClick() }
-            .padding(horizontal = 24.dp, vertical = 0.dp),
+            .padding(horizontal = 16.dp, vertical = 0.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
             text = label,
             fontFamily = NType82FontFamily,
-            fontSize = 16.sp,
+            fontSize = 20.sp,
             color = PaperWhite,
             modifier = Modifier.weight(1f)
         )
@@ -421,7 +391,7 @@ fun HelperText(text: String) {
         fontFamily = NType82FontFamily,
         fontSize = 12.sp,
         color = PaperWhite.copy(alpha = 0.4f),
-        modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
     )
 }
 
@@ -461,25 +431,21 @@ private fun SettingsScreenPreview() {
                 SectionLabel(text = "Timer")
                 Spacer(modifier = Modifier.height(10.dp))
 
-                SettingsCard(
-                    cornerRadius = 28.dp
-                ) {
-                    SettingRow(
-                        label = "Auto Start Session",
-                        checked = true,
-                        onCheckedChange = {},
-                        isTopRow = true,
-                        isBottomRow = false
-                    )
-                    Divider()
-                    SettingRow(
-                        label = "Skip Break",
-                        checked = false,
-                        onCheckedChange = {},
-                        isTopRow = false,
-                        isBottomRow = true
-                    )
-                }
+                SettingRow(
+                    label = "Auto Start Session",
+                    checked = true,
+                    onCheckedChange = {},
+                    isFirst = true,
+                    isLast = false
+                )
+                Spacer(modifier = Modifier.height(3.dp))
+                SettingRow(
+                    label = "Skip Break",
+                    checked = false,
+                    onCheckedChange = {},
+                    isFirst = false,
+                    isLast = true
+                )
 
                 Spacer(modifier = Modifier.height(28.dp))
 
@@ -487,26 +453,22 @@ private fun SettingsScreenPreview() {
                 SectionLabel(text = "Display")
                 Spacer(modifier = Modifier.height(10.dp))
 
-                SettingsCard(
-                    cornerRadius = 28.dp
-                ) {
-                    SettingRow(
-                        label = "Always On Display",
-                        checked = false,
-                        onCheckedChange = {},
-                        enabled = true,
-                        isTopRow = true,
-                        isBottomRow = false
-                    )
-                    Divider()
-                    SettingRow(
-                        label = "Keep Screen Awake",
-                        checked = true,
-                        onCheckedChange = {},
-                        isTopRow = false,
-                        isBottomRow = true
-                    )
-                }
+                SettingRow(
+                    label = "Always On Display",
+                    checked = false,
+                    onCheckedChange = {},
+                    enabled = true,
+                    isFirst = true,
+                    isLast = false
+                )
+                Spacer(modifier = Modifier.height(3.dp))
+                SettingRow(
+                    label = "Keep The Screen On",
+                    checked = true,
+                    onCheckedChange = {},
+                    isFirst = false,
+                    isLast = true
+                )
 
                 Spacer(modifier = Modifier.height(28.dp))
 
@@ -514,51 +476,47 @@ private fun SettingsScreenPreview() {
                 SectionLabel(text = "Sound")
                 Spacer(modifier = Modifier.height(10.dp))
 
-                SettingsCard(
-                    cornerRadius = 28.dp
-                ) {
-                    SettingRow(
-                        label = "Timer Ticking",
-                        checked = true,
-                        onCheckedChange = {},
-                        isTopRow = true,
-                        isBottomRow = false
-                    )
-                    Divider()
-                    SettingRow(
-                        label = "Timer Start Reminder",
-                        checked = false,
-                        onCheckedChange = {},
-                        isTopRow = false,
-                        isBottomRow = false
-                    )
-                    Divider()
-                    SettingRow(
-                        label = "Timer End Reminder",
-                        checked = true,
-                        onCheckedChange = {},
-                        isTopRow = false,
-                        isBottomRow = false
-                    )
-                    Divider()
-                    SettingRow(
-                        label = "Haptic Feedback",
-                        checked = false,
-                        onCheckedChange = {},
-                        isTopRow = false,
-                        isBottomRow = false
-                    )
-                    Divider()
-                    MusicPickerRow(
-                        label = "Background Music",
-                        workAudioUri = null,
-                        breakAudioUri = null,
-                        onPickWorkAudio = {},
-                        onPickBreakAudio = {},
-                        isTopRow = false,
-                        isBottomRow = true
-                    )
-                }
+                SettingRow(
+                    label = "Timer Ticking",
+                    checked = true,
+                    onCheckedChange = {},
+                    isFirst = true,
+                    isLast = false
+                )
+                Spacer(modifier = Modifier.height(3.dp))
+                SettingRow(
+                    label = "Timer Start Reminder",
+                    checked = false,
+                    onCheckedChange = {},
+                    isFirst = false,
+                    isLast = false
+                )
+                Spacer(modifier = Modifier.height(3.dp))
+                SettingRow(
+                    label = "Timer End Reminder",
+                    checked = true,
+                    onCheckedChange = {},
+                    isFirst = false,
+                    isLast = false
+                )
+                Spacer(modifier = Modifier.height(3.dp))
+                SettingRow(
+                    label = "Haptic Feedback",
+                    checked = false,
+                    onCheckedChange = {},
+                    isFirst = false,
+                    isLast = false
+                )
+                Spacer(modifier = Modifier.height(3.dp))
+                MusicPickerRow(
+                    label = "Background Music",
+                    workAudioUri = null,
+                    breakAudioUri = null,
+                    onPickWorkAudio = {},
+                    onPickBreakAudio = {},
+                    isFirst = false,
+                    isLast = true
+                )
 
                 Spacer(modifier = Modifier.height(28.dp))
 
@@ -566,23 +524,19 @@ private fun SettingsScreenPreview() {
                 SectionLabel(text = "Data Store")
                 Spacer(modifier = Modifier.height(10.dp))
 
-                SettingsCard(
-                    cornerRadius = 28.dp
-                ) {
-                    ActionRow(
-                        label = "Backup Data",
-                        onClick = {},
-                        isTopRow = true,
-                        isBottomRow = false
-                    )
-                    Divider()
-                    ActionRow(
-                        label = "Import Data",
-                        onClick = {},
-                        isTopRow = false,
-                        isBottomRow = true
-                    )
-                }
+                ActionRow(
+                    label = "Backup Data",
+                    onClick = {},
+                    isFirst = true,
+                    isLast = false
+                )
+                Spacer(modifier = Modifier.height(3.dp))
+                ActionRow(
+                    label = "Import Data",
+                    onClick = {},
+                    isFirst = false,
+                    isLast = true
+                )
 
                 Spacer(modifier = Modifier.height(40.dp))
             }
