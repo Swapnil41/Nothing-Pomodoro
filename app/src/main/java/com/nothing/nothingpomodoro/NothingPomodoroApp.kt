@@ -52,7 +52,8 @@ fun NothingPomodoroApp(
             alwaysOnDisplay = settings.alwaysOnDisplay,
             beepSound = settings.beepSound,
             timerEndReminder = settings.timerEndReminder,
-            hapticFeedback = settings.hapticFeedback
+            hapticFeedback = settings.hapticFeedback,
+            timerTicking = settings.timerTicking
         )
     }
 

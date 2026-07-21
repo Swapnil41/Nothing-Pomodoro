@@ -81,6 +81,8 @@ class FrontPageViewModel(private val context: Context) : ViewModel() {
         private set
     var hapticFeedback: Boolean = false
         private set
+    var timerTicking: Boolean = false
+        private set
 
     fun updateSettings(
         autoStart: Boolean,
@@ -89,13 +91,15 @@ class FrontPageViewModel(private val context: Context) : ViewModel() {
         alwaysOnDisplay: Boolean = false,
         beepSound: Boolean = true,
         timerEndReminder: Boolean = true,
-        hapticFeedback: Boolean = false
+        hapticFeedback: Boolean = false,
+        timerTicking: Boolean = false
     ) {
         autoStartSession = autoStart
         skipBreak = skip
         this.beepSound = beepSound
         this.timerEndReminder = timerEndReminder
         this.hapticFeedback = hapticFeedback
+        this.timerTicking = timerTicking
         _uiState.update { it.copy(keepScreenAwake = keepAwake, alwaysOnDisplay = alwaysOnDisplay) }
     }
 
@@ -134,6 +138,7 @@ class FrontPageViewModel(private val context: Context) : ViewModel() {
     private var audioPlaybackJob: Job? = null
     private var startReminderSecondsPlayed: MutableSet<Int> = mutableSetOf()
     private var initialDuration: Int = 30 * 60
+    private var tickingMediaPlayer: MediaPlayer? = null
 
     private fun playDefaultReminderAudio(resourceId: Int, repeatCount: Int = 3) {
         audioPlaybackJob?.cancel()
@@ -183,11 +188,30 @@ class FrontPageViewModel(private val context: Context) : ViewModel() {
         }
     }
 
+    private fun playTickingSound() {
+        try {
+            tickingMediaPlayer?.release()
+            val mediaPlayer = MediaPlayer.create(context, com.nothing.nothingpomodoro.R.raw.timer_ticking)
+            tickingMediaPlayer = mediaPlayer
+            mediaPlayer?.start()
+            mediaPlayer?.setOnCompletionListener {
+                mediaPlayer.release()
+                if (tickingMediaPlayer == mediaPlayer) {
+                    tickingMediaPlayer = null
+                }
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Error playing ticking sound: ${e.message}")
+        }
+    }
+
     private fun stopAudioPlayback() {
         audioPlaybackJob?.cancel()
         audioPlaybackJob = null
         currentMediaPlayer?.release()
         currentMediaPlayer = null
+        tickingMediaPlayer?.release()
+        tickingMediaPlayer = null
     }
 
     private fun playReminderVibration() {
@@ -778,6 +802,11 @@ class FrontPageViewModel(private val context: Context) : ViewModel() {
 
         if (timeLeftSeconds <= 3 && _uiState.value.isAodVisible && shouldExitAod) {
             _uiState.update { it.copy(isAodVisible = false) }
+        }
+        
+        // Play timer ticking sound every second if enabled
+        if (timerTicking && _uiState.value.isTimerRunning) {
+            playTickingSound()
         }
         
         // Play timer start reminder during first 3 seconds
