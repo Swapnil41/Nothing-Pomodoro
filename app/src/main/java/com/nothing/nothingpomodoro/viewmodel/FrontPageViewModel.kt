@@ -2,6 +2,7 @@ package com.nothing.nothingpomodoro.viewmodel
 
 import android.content.Context
 import android.media.MediaPlayer
+import android.media.SoundPool
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.Build
@@ -138,7 +139,10 @@ class FrontPageViewModel(private val context: Context) : ViewModel() {
     private var audioPlaybackJob: Job? = null
     private var startReminderSecondsPlayed: MutableSet<Int> = mutableSetOf()
     private var initialDuration: Int = 30 * 60
-    private var tickingMediaPlayer: MediaPlayer? = null
+    private var tickingSoundPool: SoundPool? = null
+    private var tickingSoundId: Int = 0
+    private var isInStartReminderPeriod: Boolean = false
+    private var isInEndReminderPeriod: Boolean = false
 
     private fun playDefaultReminderAudio(resourceId: Int, repeatCount: Int = 3) {
         audioPlaybackJob?.cancel()
@@ -190,16 +194,7 @@ class FrontPageViewModel(private val context: Context) : ViewModel() {
 
     private fun playTickingSound() {
         try {
-            tickingMediaPlayer?.release()
-            val mediaPlayer = MediaPlayer.create(context, com.nothing.nothingpomodoro.R.raw.timer_ticking)
-            tickingMediaPlayer = mediaPlayer
-            mediaPlayer?.start()
-            mediaPlayer?.setOnCompletionListener {
-                mediaPlayer.release()
-                if (tickingMediaPlayer == mediaPlayer) {
-                    tickingMediaPlayer = null
-                }
-            }
+            tickingSoundPool?.play(tickingSoundId, 1.0f, 1.0f, 0, 0, 1.0f)
         } catch (e: Exception) {
             Log.e(TAG, "Error playing ticking sound: ${e.message}")
         }
@@ -210,8 +205,6 @@ class FrontPageViewModel(private val context: Context) : ViewModel() {
         audioPlaybackJob = null
         currentMediaPlayer?.release()
         currentMediaPlayer = null
-        tickingMediaPlayer?.release()
-        tickingMediaPlayer = null
     }
 
     private fun playReminderVibration() {
@@ -236,6 +229,20 @@ class FrontPageViewModel(private val context: Context) : ViewModel() {
     }
 
     init {
+        // Initialize SoundPool for timer ticking sound
+        val maxStreams = 1
+        val audioAttributes = android.media.AudioAttributes.Builder()
+            .setUsage(android.media.AudioAttributes.USAGE_ALARM)
+            .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build()
+        tickingSoundPool = SoundPool.Builder()
+            .setMaxStreams(maxStreams)
+            .setAudioAttributes(audioAttributes)
+            .build()
+        
+        // Preload the ticking sound
+        tickingSoundId = tickingSoundPool?.load(context, com.nothing.nothingpomodoro.R.raw.timer_ticking, 1) ?: 0
+        
         val study = Task(
             id = UUID.randomUUID().toString(),
             name = "Study",
@@ -278,6 +285,8 @@ class FrontPageViewModel(private val context: Context) : ViewModel() {
             _uiState.update { it.copy(isRestMinutesScrolling = false) }
             startReminderPlayed = false
             startReminderSecondsPlayed.clear()
+            isInStartReminderPeriod = false
+            isInEndReminderPeriod = false
             initialDuration = timeLeftSeconds
             startCountdown()
             return
@@ -300,6 +309,8 @@ class FrontPageViewModel(private val context: Context) : ViewModel() {
         stopAudioPlayback()
         startReminderPlayed = false
         startReminderSecondsPlayed.clear()
+        isInStartReminderPeriod = false
+        isInEndReminderPeriod = false
         val duration = fullDurationForCurrentMode()
         timeLeftSeconds = duration
         initialDuration = duration
@@ -343,6 +354,8 @@ class FrontPageViewModel(private val context: Context) : ViewModel() {
         stopAudioPlayback()
         startReminderPlayed = false
         startReminderSecondsPlayed.clear()
+        isInStartReminderPeriod = false
+        isInEndReminderPeriod = false
 
         val resetTask = task.copy(currentSet = 1)
         updateTask(resetTask)
@@ -391,6 +404,8 @@ class FrontPageViewModel(private val context: Context) : ViewModel() {
         stopAudioPlayback()
         startReminderPlayed = false
         startReminderSecondsPlayed.clear()
+        isInStartReminderPeriod = false
+        isInEndReminderPeriod = false
         // If restMinutes is 0, default to 5 minutes, otherwise use the saved value
         val restDuration = if (state.restMinutes == 0) 5 * 60 else state.restMinutes * 60
         timeLeftSeconds = restDuration
@@ -597,6 +612,10 @@ class FrontPageViewModel(private val context: Context) : ViewModel() {
         timerJob?.cancel()
         _uiState.update { it.copy(isTimerRunning = true, isTimerPaused = false) }
         
+        // Reset reminder period flags when timer starts
+        isInStartReminderPeriod = false
+        isInEndReminderPeriod = false
+        
         timerJob = viewModelScope.launch {
             while (_uiState.value.isTimerRunning && timeLeftSeconds > 0) {
                 delay(1000)
@@ -655,6 +674,8 @@ class FrontPageViewModel(private val context: Context) : ViewModel() {
         stopAudioPlayback()
         startReminderPlayed = false
         startReminderSecondsPlayed.clear()
+        isInStartReminderPeriod = false
+        isInEndReminderPeriod = false
         _uiState.update {
             it.copy(
                 currentMode = TimerMode.SHORT_BREAK,
@@ -684,6 +705,8 @@ class FrontPageViewModel(private val context: Context) : ViewModel() {
         stopAudioPlayback()
         startReminderPlayed = false
         startReminderSecondsPlayed.clear()
+        isInStartReminderPeriod = false
+        isInEndReminderPeriod = false
         _uiState.update {
             it.copy(
                 currentMode = TimerMode.ACTIVITY,
@@ -705,6 +728,12 @@ class FrontPageViewModel(private val context: Context) : ViewModel() {
 
         val duration = resetTask?.workDuration ?: (_uiState.value.selectedTask?.workDuration ?: 30 * 60)
         timeLeftSeconds = duration
+        initialDuration = duration
+        stopAudioPlayback()
+        startReminderPlayed = false
+        startReminderSecondsPlayed.clear()
+        isInStartReminderPeriod = false
+        isInEndReminderPeriod = false
 
         _uiState.update {
             it.copy(
@@ -804,14 +833,22 @@ class FrontPageViewModel(private val context: Context) : ViewModel() {
             _uiState.update { it.copy(isAodVisible = false) }
         }
         
-        // Play timer ticking sound every second if enabled
-        if (timerTicking && _uiState.value.isTimerRunning) {
+        // Calculate seconds from start and check reminder periods
+        val secondsFromStart = initialDuration - timeLeftSeconds
+        val isStartReminderPeriod = beepSound && !startReminderPlayed && secondsFromStart in 0..3
+        val isEndReminderPeriod = timerEndReminder && timeLeftSeconds <= 3
+        
+        // Update period flags
+        isInStartReminderPeriod = isStartReminderPeriod
+        isInEndReminderPeriod = isEndReminderPeriod
+        
+        // Play timer ticking sound every second if enabled and not in reminder periods
+        if (timerTicking && _uiState.value.isTimerRunning && !isInStartReminderPeriod && !isInEndReminderPeriod) {
             playTickingSound()
         }
         
         // Play timer start reminder during first 3 seconds
         if (beepSound && !startReminderPlayed) {
-            val secondsFromStart = initialDuration - timeLeftSeconds
             if (secondsFromStart in 1..3 && !startReminderSecondsPlayed.contains(secondsFromStart)) {
                 Log.d(TAG, "START REMINDER second=$secondsFromStart")
                 playSingleReminderAudio(com.nothing.nothingpomodoro.R.raw.hum_phone)
@@ -828,6 +865,7 @@ class FrontPageViewModel(private val context: Context) : ViewModel() {
         // Play timer end reminder when 3 seconds remaining
         if (timeLeftSeconds == 3 && timerEndReminder) {
             playDefaultReminderAudio(com.nothing.nothingpomodoro.R.raw.hum_phone, repeatCount = 3)
+            playReminderVibration()
         }
         
         _uiState.update {
@@ -841,6 +879,8 @@ class FrontPageViewModel(private val context: Context) : ViewModel() {
     override fun onCleared() {
         timerJob?.cancel()
         stopAudioPlayback()
+        tickingSoundPool?.release()
+        tickingSoundPool = null
         super.onCleared()
     }
 }
