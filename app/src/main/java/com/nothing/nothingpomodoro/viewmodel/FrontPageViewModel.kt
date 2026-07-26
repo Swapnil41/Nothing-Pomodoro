@@ -1,6 +1,7 @@
 package com.nothing.nothingpomodoro.viewmodel
 
 import android.content.Context
+import android.net.Uri
 import android.media.MediaPlayer
 import android.media.SoundPool
 import android.os.VibrationEffect
@@ -84,6 +85,9 @@ class FrontPageViewModel(private val context: Context) : ViewModel() {
         private set
     var timerTicking: Boolean = false
         private set
+    private var backgroundMusicEnabled: Boolean = false
+    private var workAudioUri: String? = null
+    private var breakAudioUri: String? = null
 
     fun updateSettings(
         autoStart: Boolean,
@@ -93,7 +97,10 @@ class FrontPageViewModel(private val context: Context) : ViewModel() {
         beepSound: Boolean = true,
         timerEndReminder: Boolean = true,
         hapticFeedback: Boolean = false,
-        timerTicking: Boolean = false
+        timerTicking: Boolean = false,
+        backgroundMusic: Boolean = false,
+        workAudioUri: String? = null,
+        breakAudioUri: String? = null
     ) {
         autoStartSession = autoStart
         skipBreak = skip
@@ -101,6 +108,20 @@ class FrontPageViewModel(private val context: Context) : ViewModel() {
         this.timerEndReminder = timerEndReminder
         this.hapticFeedback = hapticFeedback
         this.timerTicking = timerTicking
+        backgroundMusicEnabled = backgroundMusic
+        this.workAudioUri = workAudioUri
+        this.breakAudioUri = breakAudioUri
+        if (!backgroundMusicEnabled) {
+            releaseBackgroundMediaPlayer()
+        } else {
+            val currentUri = audioUriForCurrentMode()
+            if (currentUri != backgroundMediaPlayerUri) {
+                releaseBackgroundMediaPlayer()
+            }
+        }
+        if (_uiState.value.isTimerRunning) {
+            syncBackgroundMusicPlayback()
+        }
         _uiState.update { it.copy(keepScreenAwake = keepAwake, alwaysOnDisplay = alwaysOnDisplay) }
     }
 
@@ -113,6 +134,7 @@ class FrontPageViewModel(private val context: Context) : ViewModel() {
 
     fun restoreBackup(data: com.nothing.nothingpomodoro.model.BackupData) {
         timerJob?.cancel()
+        releaseBackgroundMediaPlayer()
         _sessions.value = data.sessions
         val firstTask = data.tasks.firstOrNull()
         timeLeftSeconds = firstTask?.workDuration ?: 30 * 60
@@ -143,6 +165,91 @@ class FrontPageViewModel(private val context: Context) : ViewModel() {
     private var tickingSoundId: Int = 0
     private var isInStartReminderPeriod: Boolean = false
     private var isInEndReminderPeriod: Boolean = false
+    private var backgroundMediaPlayer: MediaPlayer? = null
+    private var backgroundMediaPlayerUri: String? = null
+    private var backgroundMusicPausedForTimer: Boolean = false
+
+    private fun audioUriForCurrentMode(): String? {
+        if (!backgroundMusicEnabled) return null
+        return when (_uiState.value.currentMode) {
+            TimerMode.ACTIVITY -> workAudioUri
+            TimerMode.SHORT_BREAK -> breakAudioUri ?: workAudioUri
+            TimerMode.REST -> workAudioUri
+        }
+    }
+
+    private fun shouldPlayBackgroundMusicNow(): Boolean {
+        if (!backgroundMusicEnabled) return false
+        if (!_uiState.value.isTimerRunning) return false
+        if (audioUriForCurrentMode().isNullOrBlank()) return false
+        if (isInEndReminderPeriod) return false
+        if (beepSound && !startReminderPlayed && isInStartReminderPeriod) return false
+        return true
+    }
+
+    private fun releaseBackgroundMediaPlayer() {
+        try {
+            backgroundMediaPlayer?.release()
+        } catch (e: Exception) {
+            Log.e(TAG, "Error releasing background music player: ${e.message}")
+        }
+        backgroundMediaPlayer = null
+        backgroundMediaPlayerUri = null
+        backgroundMusicPausedForTimer = false
+    }
+
+    private fun pauseBackgroundMusicForTimer() {
+        val player = backgroundMediaPlayer ?: return
+        try {
+            if (player.isPlaying) {
+                player.pause()
+            }
+            backgroundMusicPausedForTimer = true
+        } catch (e: Exception) {
+            Log.e(TAG, "Error pausing background music: ${e.message}")
+        }
+    }
+
+    private fun ensureBackgroundMediaPlayer(uri: String): MediaPlayer? {
+        if (backgroundMediaPlayerUri == uri) {
+            backgroundMediaPlayer?.let { return it }
+        }
+        releaseBackgroundMediaPlayer()
+        return try {
+            val player = MediaPlayer()
+            player.setDataSource(context, Uri.parse(uri))
+            player.isLooping = true
+            player.prepare()
+            backgroundMediaPlayer = player
+            backgroundMediaPlayerUri = uri
+            player
+        } catch (e: Exception) {
+            Log.e(TAG, "Error preparing background music: ${e.message}")
+            releaseBackgroundMediaPlayer()
+            null
+        }
+    }
+
+    private fun syncBackgroundMusicPlayback() {
+        if (!shouldPlayBackgroundMusicNow()) {
+            if (_uiState.value.isTimerRunning && backgroundMusicEnabled && audioUriForCurrentMode() != null) {
+                pauseBackgroundMusicForTimer()
+            }
+            return
+        }
+
+        val uri = audioUriForCurrentMode() ?: return
+        val player = ensureBackgroundMediaPlayer(uri) ?: return
+        try {
+            if (!player.isPlaying) {
+                player.start()
+                backgroundMusicPausedForTimer = false
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Error starting background music: ${e.message}")
+            releaseBackgroundMediaPlayer()
+        }
+    }
 
     private fun playDefaultReminderAudio(resourceId: Int, repeatCount: Int = 3) {
         audioPlaybackJob?.cancel()
@@ -307,6 +414,7 @@ class FrontPageViewModel(private val context: Context) : ViewModel() {
     fun restart() {
         timerJob?.cancel()
         stopAudioPlayback()
+        releaseBackgroundMediaPlayer()
         startReminderPlayed = false
         startReminderSecondsPlayed.clear()
         isInStartReminderPeriod = false
@@ -352,6 +460,7 @@ class FrontPageViewModel(private val context: Context) : ViewModel() {
         val task = _uiState.value.tasks.find { it.id == taskId } ?: return
         timerJob?.cancel()
         stopAudioPlayback()
+        releaseBackgroundMediaPlayer()
         startReminderPlayed = false
         startReminderSecondsPlayed.clear()
         isInStartReminderPeriod = false
@@ -402,6 +511,7 @@ class FrontPageViewModel(private val context: Context) : ViewModel() {
 
         timerJob?.cancel()
         stopAudioPlayback()
+        releaseBackgroundMediaPlayer()
         startReminderPlayed = false
         startReminderSecondsPlayed.clear()
         isInStartReminderPeriod = false
@@ -430,6 +540,7 @@ class FrontPageViewModel(private val context: Context) : ViewModel() {
         if (!state.canAccessRest || state.currentMode != TimerMode.REST) return
 
         timerJob?.cancel()
+        releaseBackgroundMediaPlayer()
         val mode = state.previousModeBeforeRest
         val duration = durationForMode(mode)
         timeLeftSeconds = duration
@@ -564,6 +675,7 @@ class FrontPageViewModel(private val context: Context) : ViewModel() {
         // If the deleted task was selected, handle selection
         if (state.selectedTaskId == taskId) {
             timerJob?.cancel()
+            releaseBackgroundMediaPlayer()
             if (remainingTasks.isNotEmpty()) {
                 // Select the first remaining task without resetting it
                 val newSelectedTask = remainingTasks.first()
@@ -626,11 +738,19 @@ class FrontPageViewModel(private val context: Context) : ViewModel() {
                 onTimerCompleted()
             }
         }
+        if (!beepSound || startReminderPlayed) {
+            syncBackgroundMusicPlayback()
+        }
     }
 
     private fun stopCountdown(paused: Boolean) {
         timerJob?.cancel()
         stopAudioPlayback()
+        if (paused) {
+            pauseBackgroundMusicForTimer()
+        } else {
+            releaseBackgroundMediaPlayer()
+        }
         _uiState.update {
             it.copy(
                 isTimerRunning = false,
@@ -642,6 +762,7 @@ class FrontPageViewModel(private val context: Context) : ViewModel() {
     private fun onTimerCompleted() {
         saveProgress("completed")
         stopAudioPlayback()
+        releaseBackgroundMediaPlayer()
         val autoStart = autoStartSession
         val task = _uiState.value.selectedTask
         val isLastSet = task?.let { it.currentSet >= it.totalSets } ?: false
@@ -672,6 +793,7 @@ class FrontPageViewModel(private val context: Context) : ViewModel() {
         timeLeftSeconds = task.breakDuration
         initialDuration = task.breakDuration
         stopAudioPlayback()
+        releaseBackgroundMediaPlayer()
         startReminderPlayed = false
         startReminderSecondsPlayed.clear()
         isInStartReminderPeriod = false
@@ -703,6 +825,7 @@ class FrontPageViewModel(private val context: Context) : ViewModel() {
         timeLeftSeconds = updated.workDuration
         initialDuration = updated.workDuration
         stopAudioPlayback()
+        releaseBackgroundMediaPlayer()
         startReminderPlayed = false
         startReminderSecondsPlayed.clear()
         isInStartReminderPeriod = false
@@ -730,6 +853,7 @@ class FrontPageViewModel(private val context: Context) : ViewModel() {
         timeLeftSeconds = duration
         initialDuration = duration
         stopAudioPlayback()
+        releaseBackgroundMediaPlayer()
         startReminderPlayed = false
         startReminderSecondsPlayed.clear()
         isInStartReminderPeriod = false
@@ -867,6 +991,8 @@ class FrontPageViewModel(private val context: Context) : ViewModel() {
             playDefaultReminderAudio(com.nothing.nothingpomodoro.R.raw.hum_phone, repeatCount = 3)
             playReminderVibration()
         }
+
+        syncBackgroundMusicPlayback()
         
         _uiState.update {
             it.copy(
@@ -879,6 +1005,7 @@ class FrontPageViewModel(private val context: Context) : ViewModel() {
     override fun onCleared() {
         timerJob?.cancel()
         stopAudioPlayback()
+        releaseBackgroundMediaPlayer()
         tickingSoundPool?.release()
         tickingSoundPool = null
         super.onCleared()

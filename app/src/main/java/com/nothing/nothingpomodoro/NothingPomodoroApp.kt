@@ -53,7 +53,10 @@ fun NothingPomodoroApp(
             beepSound = settings.beepSound,
             timerEndReminder = settings.timerEndReminder,
             hapticFeedback = settings.hapticFeedback,
-            timerTicking = settings.timerTicking
+            timerTicking = settings.timerTicking,
+            backgroundMusic = settings.backgroundMusic,
+            workAudioUri = settings.workAudioUri,
+            breakAudioUri = settings.breakAudioUri
         )
     }
 
