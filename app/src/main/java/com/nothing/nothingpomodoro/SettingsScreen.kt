@@ -19,6 +19,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -60,18 +63,18 @@ fun SettingsScreen(
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 28.dp)
     ) {
-        Spacer(modifier = Modifier.height(56.dp))
+        Spacer(modifier = Modifier.height(150.dp))
 
         // Page Heading
         Text(
             text = "Settings",
             fontFamily = DotMatrixFontFamily,
-            fontSize = 48.sp,
+            fontSize = 40.sp,
             color = PaperWhite,
             modifier = Modifier.fillMaxWidth()
         )
 
-        Spacer(modifier = Modifier.height(32.dp))
+        Spacer(modifier = Modifier.height(40.dp))
 
         // SECTION 2 — TIMER
         SectionLabel(text = "Timer")
@@ -101,16 +104,59 @@ fun SettingsScreen(
         Spacer(modifier = Modifier.height(10.dp))
 
         // Display Settings Rows
-        SettingRow(
-            label = "Always On Display",
-            checked = settings.alwaysOnDisplay,
-            onCheckedChange = { if (settings.keepScreenAwake) viewModel.setAlwaysOnDisplay(it) },
-            enabled = settings.keepScreenAwake,
-            isFirst = true,
-            isLast = false
-        )
-        if (!settings.keepScreenAwake) {
-            HelperText(text = "Requires \"Keep The Screen On\" to be enabled.")
+        // Always On Display - Single expandable card
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(
+                    RoundedCornerShape(
+                        topStart = 19.dp,
+                        topEnd = 19.dp,
+                        bottomStart = 4.dp,
+                        bottomEnd = 4.dp
+                    )
+                )
+                .background(SettingsCardGrey)
+        ) {
+            // Toggle row
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(68.dp)
+                    .padding(horizontal = 16.dp, vertical = 0.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Always On Display",
+                    fontFamily = NType82FontFamily,
+                    fontSize = 20.sp,
+                    color = if (settings.keepScreenAwake) PaperWhite else PaperWhite.copy(alpha = 0.4f),
+                    modifier = Modifier.weight(1f)
+                )
+                Switch(
+                    checked = settings.alwaysOnDisplay,
+                    onCheckedChange = { if (settings.keepScreenAwake) viewModel.setAlwaysOnDisplay(it) },
+                    enabled = settings.keepScreenAwake,
+                    colors = androidx.compose.material3.SwitchDefaults.colors(
+                        checkedTrackColor = Color.White,
+                        checkedThumbColor = Color(0xFF000000)
+                    )
+                )
+            }
+            
+            // Warning text
+            if (!settings.keepScreenAwake) {
+                Spacer(modifier = Modifier.height(0.dp))
+                Text(
+                    text = "*Requires \"Keep The Screen On\" to be enabled.",
+                    fontFamily = NType82FontFamily,
+                    fontSize = 14.sp,
+                    color = PaperWhite.copy(alpha = 0.6f),
+                    modifier = Modifier.padding(horizontal = 16.dp)
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+            }
         }
         Spacer(modifier = Modifier.height(3.dp))
         SettingRow(
@@ -163,15 +209,92 @@ fun SettingsScreen(
             isLast = false
         )
         Spacer(modifier = Modifier.height(3.dp))
-        MusicPickerRow(
-            label = "Background Music",
-            workAudioUri = settings.workAudioUri,
-            breakAudioUri = settings.breakAudioUri,
-            onPickWorkAudio = { onPickWorkAudio { uri -> uri?.let { viewModel.setWorkAudioUri(it.toString()) } } },
-            onPickBreakAudio = { onPickBreakAudio { uri -> uri?.let { viewModel.setBreakAudioUri(it.toString()) } } },
-            isFirst = false,
-            isLast = true
-        )
+        
+        // Background Music - Single expandable card
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(
+                    RoundedCornerShape(
+                        topStart = 4.dp,
+                        topEnd = 4.dp,
+                        bottomStart = 19.dp,
+                        bottomEnd = 19.dp
+                    )
+                )
+                .background(SettingsCardGrey)
+        ) {
+            // Toggle row
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(68.dp)
+                    .padding(horizontal = 16.dp, vertical = 0.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Background Music",
+                    fontFamily = NType82FontFamily,
+                    fontSize = 20.sp,
+                    color = PaperWhite,
+                    modifier = Modifier.weight(1f)
+                )
+                Switch(
+                    checked = settings.backgroundMusic,
+                    onCheckedChange = { viewModel.setBackgroundMusic(it) },
+                    colors = androidx.compose.material3.SwitchDefaults.colors(
+                        checkedTrackColor = Color.White,
+                        checkedThumbColor = Color(0xFF000000)
+                    )
+                )
+            }
+            
+            // Expanded content
+            if (settings.backgroundMusic) {
+                Spacer(modifier = Modifier.height(0.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(62.dp)
+                        .padding(horizontal = 32.dp, vertical = 0.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        val filename = settings.audioFilename
+                        Text(
+                            text = if (filename != null) 
+                                filename.take(25).let { if (filename.length > 25) "$it..." else it }
+                            else "Add Audio",
+                            fontFamily = NType82FontFamily,
+                            fontSize = 16.sp,
+                            color = PaperWhite.copy(alpha = if (filename != null) 1.0f else 0.6f),
+                            maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(33.dp)
+                            .clip(CircleShape)
+                            .border(3.dp, PaperWhite, CircleShape)
+                            .clickable { onPickWorkAudio { uri -> uri?.let { viewModel.setWorkAudioUriWithFilenameExtraction(it) } } },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Add,
+                            contentDescription = "Add Work Audio",
+                            tint = PaperWhite,
+                            modifier = Modifier.size(30.dp)
+                        )
+                    }
+                }
+            }
+        }
 
         Spacer(modifier = Modifier.height(28.dp))
 
@@ -508,12 +631,10 @@ private fun SettingsScreenPreview() {
                     isLast = false
                 )
                 Spacer(modifier = Modifier.height(3.dp))
-                MusicPickerRow(
+                SettingRow(
                     label = "Background Music",
-                    workAudioUri = null,
-                    breakAudioUri = null,
-                    onPickWorkAudio = {},
-                    onPickBreakAudio = {},
+                    checked = false,
+                    onCheckedChange = {},
                     isFirst = false,
                     isLast = true
                 )
