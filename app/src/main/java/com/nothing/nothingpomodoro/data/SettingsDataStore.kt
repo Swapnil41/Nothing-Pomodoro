@@ -23,8 +23,10 @@ data class SettingsState(
     val beepSound: Boolean = true,
     val timerEndReminder: Boolean = true,
     val hapticFeedback: Boolean = false,
+    val backgroundMusic: Boolean = false,
     val workAudioUri: String? = null,
-    val breakAudioUri: String? = null
+    val breakAudioUri: String? = null,
+    val audioFilename: String? = null
 )
 
 class SettingsDataStore(private val context: Context) {
@@ -38,8 +40,10 @@ class SettingsDataStore(private val context: Context) {
         val BEEP_SOUND = booleanPreferencesKey("beep_sound")
         val TIMER_END_REMINDER = booleanPreferencesKey("timer_end_reminder")
         val HAPTIC_FEEDBACK = booleanPreferencesKey("haptic_feedback")
+        val BACKGROUND_MUSIC = booleanPreferencesKey("background_music")
         val WORK_AUDIO_URI = stringPreferencesKey("work_audio_uri")
         val BREAK_AUDIO_URI = stringPreferencesKey("break_audio_uri")
+        val AUDIO_FILENAME = stringPreferencesKey("audio_filename")
     }
 
     val settingsFlow: Flow<SettingsState> = context.settingsDataStore.data.map { prefs ->
@@ -52,8 +56,10 @@ class SettingsDataStore(private val context: Context) {
             beepSound = prefs[Keys.BEEP_SOUND] ?: true,
             timerEndReminder = prefs[Keys.TIMER_END_REMINDER] ?: true,
             hapticFeedback = prefs[Keys.HAPTIC_FEEDBACK] ?: false,
+            backgroundMusic = prefs[Keys.BACKGROUND_MUSIC] ?: false,
             workAudioUri = prefs[Keys.WORK_AUDIO_URI],
-            breakAudioUri = prefs[Keys.BREAK_AUDIO_URI]
+            breakAudioUri = prefs[Keys.BREAK_AUDIO_URI],
+            audioFilename = prefs[Keys.AUDIO_FILENAME]
         )
     }
 
@@ -65,8 +71,10 @@ class SettingsDataStore(private val context: Context) {
     suspend fun setBeepSound(value: Boolean) = edit(Keys.BEEP_SOUND, value)
     suspend fun setTimerEndReminder(value: Boolean) = edit(Keys.TIMER_END_REMINDER, value)
     suspend fun setHapticFeedback(value: Boolean) = edit(Keys.HAPTIC_FEEDBACK, value)
+    suspend fun setBackgroundMusic(value: Boolean) = edit(Keys.BACKGROUND_MUSIC, value)
     suspend fun setWorkAudioUri(uri: String?) = editString(Keys.WORK_AUDIO_URI, uri)
     suspend fun setBreakAudioUri(uri: String?) = editString(Keys.BREAK_AUDIO_URI, uri)
+    suspend fun setAudioFilename(filename: String?) = editString(Keys.AUDIO_FILENAME, filename)
 
     private suspend fun edit(key: Preferences.Key<Boolean>, value: Boolean) {
         context.settingsDataStore.edit { prefs -> prefs[key] = value }

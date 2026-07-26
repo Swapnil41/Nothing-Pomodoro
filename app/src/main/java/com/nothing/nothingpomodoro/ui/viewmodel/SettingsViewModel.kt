@@ -1,6 +1,9 @@
 package com.nothing.nothingpomodoro.ui.viewmodel
 
 import android.app.Application
+import android.database.Cursor
+import android.net.Uri
+import android.provider.OpenableColumns
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.nothing.nothingpomodoro.data.BackupManager
@@ -40,6 +43,10 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun setTimerTicking(value: Boolean) = viewModelScope.launch {
+        if (value) {
+            // If turning on Timer Ticking, turn off Background Music
+            dataStore.setBackgroundMusic(false)
+        }
         dataStore.setTimerTicking(value)
     }
 
@@ -55,12 +62,54 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         dataStore.setHapticFeedback(value)
     }
 
+    fun setBackgroundMusic(value: Boolean) = viewModelScope.launch {
+        if (value) {
+            // If turning on Background Music, turn off Timer Ticking
+            dataStore.setTimerTicking(false)
+        }
+        dataStore.setBackgroundMusic(value)
+    }
+
     fun setWorkAudioUri(uri: String?) = viewModelScope.launch {
         dataStore.setWorkAudioUri(uri)
     }
 
     fun setBreakAudioUri(uri: String?) = viewModelScope.launch {
         dataStore.setBreakAudioUri(uri)
+    }
+
+    fun setAudioFilename(filename: String?) = viewModelScope.launch {
+        dataStore.setAudioFilename(filename)
+    }
+
+    fun setWorkAudioWithFilename(uri: String?, filename: String?) = viewModelScope.launch {
+        dataStore.setWorkAudioUri(uri)
+        dataStore.setAudioFilename(filename)
+    }
+
+    private fun getFilenameFromUri(uri: Uri): String? {
+        return try {
+            val contentResolver = getApplication<Application>().contentResolver
+            val cursor: Cursor? = contentResolver.query(uri, null, null, null, null)
+            cursor?.use {
+                if (it.moveToFirst()) {
+                    val nameIndex = it.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    if (nameIndex != -1) {
+                        return it.getString(nameIndex)
+                    }
+                }
+            }
+            null
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    fun setWorkAudioUriWithFilenameExtraction(uri: Uri?) = viewModelScope.launch {
+        val uriString = uri?.toString()
+        val filename = uri?.let { getFilenameFromUri(it) }
+        dataStore.setWorkAudioUri(uriString)
+        dataStore.setAudioFilename(filename)
     }
 
     fun exportBackup(data: BackupData) {

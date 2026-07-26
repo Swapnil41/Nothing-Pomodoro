@@ -407,7 +407,7 @@ class FrontPageViewModel(private val context: Context) : ViewModel() {
                     allSetsComplete = false
                 )
             }
-            startCountdown()
+            startCountdown(isResume = true)
         }
     }
 
@@ -720,13 +720,15 @@ class FrontPageViewModel(private val context: Context) : ViewModel() {
         dismissTaskDialog()
     }
 
-    private fun startCountdown() {
+    private fun startCountdown(isResume: Boolean = false) {
         timerJob?.cancel()
         _uiState.update { it.copy(isTimerRunning = true, isTimerPaused = false) }
         
-        // Reset reminder period flags when timer starts
-        isInStartReminderPeriod = false
-        isInEndReminderPeriod = false
+        // Reset reminder period flags only when starting a new timer session, not when resuming
+        if (!isResume) {
+            isInStartReminderPeriod = false
+            isInEndReminderPeriod = false
+        }
         
         timerJob = viewModelScope.launch {
             while (_uiState.value.isTimerRunning && timeLeftSeconds > 0) {
