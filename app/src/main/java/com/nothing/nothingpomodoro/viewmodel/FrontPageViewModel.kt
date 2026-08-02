@@ -127,30 +127,75 @@ class FrontPageViewModel(private val context: Context) : ViewModel() {
 
     fun getBackupData(): com.nothing.nothingpomodoro.model.BackupData {
         return com.nothing.nothingpomodoro.model.BackupData(
+            backupVersion = 1,
+            appVersion = "1.0", // TODO: Get from BuildConfig
+            createdAt = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.US).format(java.util.Date()),
             tasks = _uiState.value.tasks,
-            sessions = _sessions.value
+            statistics = com.nothing.nothingpomodoro.model.BackupStatistics(
+                totalFocusMinutes = 0, // TODO: Calculate from sessions
+                totalSessions = _sessions.value.size
+            ),
+            sessions = _sessions.value,
+            settings = com.nothing.nothingpomodoro.model.BackupSettings(
+                autoStartSession = autoStartSession,
+                skipBreak = skipBreak,
+                alwaysOnDisplay = _uiState.value.alwaysOnDisplay,
+                keepScreenAwake = _uiState.value.keepScreenAwake,
+                timerTicking = timerTicking,
+                beepSound = beepSound,
+                timerEndReminder = timerEndReminder,
+                hapticFeedback = hapticFeedback,
+                backgroundMusic = backgroundMusicEnabled
+            ),
+            workspace = com.nothing.nothingpomodoro.model.BackupWorkspace(
+                selectedTaskId = _uiState.value.selectedTaskId,
+                currentMode = _uiState.value.currentMode,
+                currentSet = _uiState.value.currentSet
+            )
         )
     }
 
     fun restoreBackup(data: com.nothing.nothingpomodoro.model.BackupData) {
         timerJob?.cancel()
         releaseBackgroundMediaPlayer()
+        
+        // Restore sessions (session history)
         _sessions.value = data.sessions
-        val firstTask = data.tasks.firstOrNull()
-        timeLeftSeconds = firstTask?.workDuration ?: 30 * 60
+        
+        // Restore workspace
+        val selectedTask = data.tasks.find { it.id == data.workspace.selectedTaskId }
+        val currentMode = data.workspace.currentMode
+        val currentSet = data.workspace.currentSet
+        
+        // Calculate fresh timer duration based on restored mode and task
+        val freshDuration = when (currentMode) {
+            TimerMode.ACTIVITY -> selectedTask?.workDuration ?: 30 * 60
+            TimerMode.SHORT_BREAK -> selectedTask?.breakDuration ?: 5 * 60
+            TimerMode.REST -> 5 * 60
+        }
+        
+        // Update UI state with restored data and fresh timer
         _uiState.update {
             it.copy(
                 tasks = data.tasks,
-                selectedTaskId = firstTask?.id,
-                currentSet = firstTask?.currentSet ?: 1,
-                currentMode = TimerMode.ACTIVITY,
+                selectedTaskId = data.workspace.selectedTaskId,
+                currentMode = currentMode,
+                currentSet = currentSet,
                 isTimerRunning = false,
                 isTimerPaused = false,
                 allSetsComplete = false,
-                timerMinutes = (firstTask?.workDuration ?: 30 * 60) / 60,
-                timerSeconds = (firstTask?.workDuration ?: 30 * 60) % 60
+                timerMinutes = freshDuration / 60,
+                timerSeconds = freshDuration % 60
             )
         }
+        
+        // Reset timer state
+        timeLeftSeconds = freshDuration
+        initialDuration = freshDuration
+        startReminderPlayed = false
+        startReminderSecondsPlayed = mutableSetOf()
+        isInStartReminderPeriod = false
+        isInEndReminderPeriod = false
     }
 
     private var timeLeftSeconds: Int = 30 * 60

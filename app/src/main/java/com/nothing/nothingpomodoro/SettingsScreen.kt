@@ -1,6 +1,7 @@
 package com.nothing.nothingpomodoro
 
 import android.net.Uri
+import android.util.Log
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -24,6 +25,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -47,14 +49,22 @@ import com.nothing.nothingpomodoro.ui.viewmodel.SettingsViewModel
 
 @Composable
 fun SettingsScreen(
-    viewModel: SettingsViewModel = viewModel(),
+    viewModel: com.nothing.nothingpomodoro.ui.viewmodel.SettingsViewModel,
     onBack: () -> Unit = {},
     onPickWorkAudio: (onResult: (Uri?) -> Unit) -> Unit = {},
     onPickBreakAudio: (onResult: (Uri?) -> Unit) -> Unit = {},
-    onImportBackup: (onResult: (Uri?) -> Unit) -> Unit = {},
-    getBackupData: () -> BackupData = { BackupData(tasks = emptyList(), sessions = emptyList()) }
+    onImportBackup: () -> Unit = {},
+    onExportBackup: () -> Unit = {},
+    frontPageViewModel: com.nothing.nothingpomodoro.viewmodel.FrontPageViewModel? = null
 ) {
+    Log.d("SettingsScreen", "SettingsViewModel instance: ${viewModel.hashCode()}")
     val settings by viewModel.settings.collectAsState()
+    val showRestoreDialog by viewModel.showRestoreDialog.collectAsState()
+    
+    // Log when showRestoreDialog changes
+    androidx.compose.runtime.LaunchedEffect(showRestoreDialog) {
+        Log.d("SettingsScreen", "Observed showRestoreDialog = $showRestoreDialog")
+    }
 
     Column(
         modifier = Modifier
@@ -305,19 +315,65 @@ fun SettingsScreen(
         // Data Store Rows
         ActionRow(
             label = "Backup Data",
-            onClick = { viewModel.exportBackup(getBackupData()) },
+            onClick = { onExportBackup() },
             isFirst = true,
             isLast = false
         )
         Spacer(modifier = Modifier.height(3.dp))
         ActionRow(
             label = "Import Data",
-            onClick = { onImportBackup { uri -> uri?.let { viewModel.importBackup(it.toString()) { } } } },
+            onClick = { onImportBackup() },
             isFirst = false,
             isLast = true
         )
 
         Spacer(modifier = Modifier.height(40.dp))
+    }
+
+    // Restore Confirmation Dialog
+    if (showRestoreDialog) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { viewModel.dismissRestoreDialog() },
+            title = {
+                Text(
+                    text = "Restore Backup",
+                    fontFamily = NType82FontFamily,
+                    color = PaperWhite
+                )
+            },
+            text = {
+                Text(
+                    text = "This will replace your current app data with the selected backup.\n\nYour current tasks, settings, statistics and session history will be replaced.\n\nThis action cannot be undone.",
+                    fontFamily = NType82FontFamily,
+                    color = PaperWhite.copy(alpha = 0.8f)
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        frontPageViewModel?.let { viewModel.restoreBackup(it) }
+                    }
+                ) {
+                    Text(
+                        text = "Restore",
+                        fontFamily = NType82FontFamily,
+                        color = PaperWhite
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { viewModel.dismissRestoreDialog() }
+                ) {
+                    Text(
+                        text = "Cancel",
+                        fontFamily = NType82FontFamily,
+                        color = PaperWhite.copy(alpha = 0.6f)
+                    )
+                }
+            },
+            containerColor = SettingsCardGrey
+        )
     }
 }
 
