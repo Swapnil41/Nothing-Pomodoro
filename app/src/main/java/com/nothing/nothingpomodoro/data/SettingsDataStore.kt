@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
@@ -26,7 +27,9 @@ data class SettingsState(
     val backgroundMusic: Boolean = false,
     val workAudioUri: String? = null,
     val breakAudioUri: String? = null,
-    val audioFilename: String? = null
+    val audioFilename: String? = null,
+    val totalFocusMinutes: Int = 0,
+    val totalSessions: Int = 0
 )
 
 class SettingsDataStore(private val context: Context) {
@@ -44,6 +47,8 @@ class SettingsDataStore(private val context: Context) {
         val WORK_AUDIO_URI = stringPreferencesKey("work_audio_uri")
         val BREAK_AUDIO_URI = stringPreferencesKey("break_audio_uri")
         val AUDIO_FILENAME = stringPreferencesKey("audio_filename")
+        val TOTAL_FOCUS_MINUTES = intPreferencesKey("total_focus_minutes")
+        val TOTAL_SESSIONS = intPreferencesKey("total_sessions")
     }
 
     val settingsFlow: Flow<SettingsState> = context.settingsDataStore.data.map { prefs ->
@@ -59,7 +64,9 @@ class SettingsDataStore(private val context: Context) {
             backgroundMusic = prefs[Keys.BACKGROUND_MUSIC] ?: false,
             workAudioUri = prefs[Keys.WORK_AUDIO_URI],
             breakAudioUri = prefs[Keys.BREAK_AUDIO_URI],
-            audioFilename = prefs[Keys.AUDIO_FILENAME]
+            audioFilename = prefs[Keys.AUDIO_FILENAME],
+            totalFocusMinutes = prefs[Keys.TOTAL_FOCUS_MINUTES] ?: 0,
+            totalSessions = prefs[Keys.TOTAL_SESSIONS] ?: 0
         )
     }
 
@@ -75,8 +82,14 @@ class SettingsDataStore(private val context: Context) {
     suspend fun setWorkAudioUri(uri: String?) = editString(Keys.WORK_AUDIO_URI, uri)
     suspend fun setBreakAudioUri(uri: String?) = editString(Keys.BREAK_AUDIO_URI, uri)
     suspend fun setAudioFilename(filename: String?) = editString(Keys.AUDIO_FILENAME, filename)
+    suspend fun setTotalFocusMinutes(value: Int) = editInt(Keys.TOTAL_FOCUS_MINUTES, value)
+    suspend fun setTotalSessions(value: Int) = editInt(Keys.TOTAL_SESSIONS, value)
 
     private suspend fun edit(key: Preferences.Key<Boolean>, value: Boolean) {
+        context.settingsDataStore.edit { prefs -> prefs[key] = value }
+    }
+
+    private suspend fun editInt(key: Preferences.Key<Int>, value: Int) {
         context.settingsDataStore.edit { prefs -> prefs[key] = value }
     }
 

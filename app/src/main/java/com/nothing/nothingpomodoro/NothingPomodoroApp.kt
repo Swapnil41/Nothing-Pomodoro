@@ -1,6 +1,7 @@
 package com.nothing.nothingpomodoro
 
 import android.net.Uri
+import android.util.Log
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -34,12 +35,19 @@ fun NothingPomodoroApp(
     imageLoader: ImageLoader? = null,
     onPickWorkAudio: (onResult: (Uri?) -> Unit) -> Unit = {},
     onPickBreakAudio: (onResult: (Uri?) -> Unit) -> Unit = {},
-    onImportBackup: (onResult: (Uri?) -> Unit) -> Unit = {}
+    onImportBackup: () -> Unit = {},
+    onExportBackup: () -> Unit = {},
+    getImportedBackupUri: () -> Uri? = { null },
+    clearImportedBackupUri: () -> Unit = {},
+    getExportBackupUri: () -> Uri? = { null },
+    clearExportBackupUri: () -> Unit = {}
 ) {
     val navController = rememberNavController()
     val context = androidx.compose.ui.platform.LocalContext.current
     val frontPageViewModel: FrontPageViewModel = viewModel { FrontPageViewModel(context) }
     val settingsViewModel: SettingsViewModel = viewModel()
+    
+    Log.d("NothingPomodoroApp", "SettingsViewModel instance: ${settingsViewModel.hashCode()}")
 
     val frontState by frontPageViewModel.uiState.collectAsStateWithLifecycle()
     val settings by settingsViewModel.settings.collectAsStateWithLifecycle()
@@ -64,6 +72,28 @@ fun NothingPomodoroApp(
         keepScreenAwake = settings.keepScreenAwake,
         isTimerRunning = frontState.isTimerRunning
     )
+
+    LaunchedEffect(getImportedBackupUri()) {
+        val importedBackupUri = getImportedBackupUri()
+        Log.d("NothingPomodoroApp", "LaunchedEffect(importedBackupUri) with uri = $importedBackupUri")
+        if (importedBackupUri != null) {
+            Log.d("NothingPomodoroApp", "Calling importBackupFromUri with uri = $importedBackupUri")
+            settingsViewModel.importBackupFromUri(importedBackupUri)
+            Log.d("NothingPomodoroApp", "Calling clearImportedBackupUri()")
+            clearImportedBackupUri()
+        }
+    }
+
+    LaunchedEffect(getExportBackupUri()) {
+        val exportBackupUri = getExportBackupUri()
+        Log.d("NothingPomodoroApp", "LaunchedEffect(exportBackupUri) with uri = $exportBackupUri")
+        if (exportBackupUri != null) {
+            Log.d("NothingPomodoroApp", "Calling exportBackupToUri with uri = $exportBackupUri")
+            settingsViewModel.exportBackupToUri(exportBackupUri, frontPageViewModel)
+            Log.d("NothingPomodoroApp", "Calling clearExportBackupUri()")
+            clearExportBackupUri()
+        }
+    }
 
     NothingPomodoroTheme {
         Surface(
@@ -91,10 +121,13 @@ fun NothingPomodoroApp(
                 }
                 composable(Routes.SETTINGS) {
                     SettingsScreen(
+                        viewModel = settingsViewModel,
                         onBack = { navController.popBackStack() },
                         onPickWorkAudio = onPickWorkAudio,
                         onPickBreakAudio = onPickBreakAudio,
-                        onImportBackup = onImportBackup
+                        onImportBackup = onImportBackup,
+                        onExportBackup = onExportBackup,
+                        frontPageViewModel = frontPageViewModel
                     )
                 }
             }
