@@ -1,10 +1,9 @@
-package com.nothing.nothingpomodoro
+﻿package com.nothing.nothingpomodoro
 
 import android.net.Uri
 import android.util.Log
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,7 +26,8 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.nothing.nothingpomodoro.ui.interaction.smoothClick
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.tooling.preview.Preview
@@ -35,15 +35,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import com.nothing.nothingpomodoro.ui.layout.adp
+import com.nothing.nothingpomodoro.ui.layout.asp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.nothing.nothingpomodoro.model.BackupData
 import com.nothing.nothingpomodoro.ui.theme.Black
+import com.nothing.nothingpomodoro.ui.theme.DarkGrey
 import com.nothing.nothingpomodoro.ui.theme.DotMatrixFontFamily
 import com.nothing.nothingpomodoro.ui.theme.NType82FontFamily
 import com.nothing.nothingpomodoro.ui.theme.PaperWhite
-import com.nothing.nothingpomodoro.ui.theme.SettingsCardGrey
 import com.nothing.nothingpomodoro.ui.theme.SettingsDividerGrey
 import com.nothing.nothingpomodoro.ui.viewmodel.SettingsViewModel
 
@@ -58,8 +58,8 @@ fun SettingsScreen(
     frontPageViewModel: com.nothing.nothingpomodoro.viewmodel.FrontPageViewModel? = null
 ) {
     Log.d("SettingsScreen", "SettingsViewModel instance: ${viewModel.hashCode()}")
-    val settings by viewModel.settings.collectAsState()
-    val showRestoreDialog by viewModel.showRestoreDialog.collectAsState()
+    val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val showRestoreDialog by viewModel.showRestoreDialog.collectAsStateWithLifecycle()
     
     // Log when showRestoreDialog changes
     androidx.compose.runtime.LaunchedEffect(showRestoreDialog) {
@@ -71,24 +71,24 @@ fun SettingsScreen(
             .fillMaxSize()
             .background(Black)
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 28.dp)
+            .padding(start = adp(40), end = adp(40))
     ) {
-        Spacer(modifier = Modifier.height(150.dp))
+        Spacer(modifier = Modifier.height(adp(118)))
 
         // Page Heading
         Text(
             text = "Settings",
             fontFamily = DotMatrixFontFamily,
-            fontSize = 40.sp,
+            fontSize = asp(40),
             color = PaperWhite,
             modifier = Modifier.fillMaxWidth()
         )
 
-        Spacer(modifier = Modifier.height(40.dp))
+        Spacer(modifier = Modifier.height(adp(40)))
 
         // SECTION 2 — TIMER
         SectionLabel(text = "Timer")
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(adp(10)))
 
         // Timer Settings Rows
         SettingRow(
@@ -98,7 +98,7 @@ fun SettingsScreen(
             isFirst = true,
             isLast = false
         )
-        Spacer(modifier = Modifier.height(3.dp))
+        Spacer(modifier = Modifier.height(adp(3)))
         SettingRow(
             label = "Skip Break",
             checked = settings.skipBreak,
@@ -107,11 +107,11 @@ fun SettingsScreen(
             isLast = true
         )
 
-        Spacer(modifier = Modifier.height(28.dp))
+        Spacer(modifier = Modifier.height(adp(28)))
 
         // SECTION 3 — DISPLAY
         SectionLabel(text = "Display")
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(adp(10)))
 
         // Display Settings Rows
         // Always On Display - Single expandable card
@@ -120,27 +120,27 @@ fun SettingsScreen(
                 .fillMaxWidth()
                 .clip(
                     RoundedCornerShape(
-                        topStart = 19.dp,
-                        topEnd = 19.dp,
-                        bottomStart = 4.dp,
-                        bottomEnd = 4.dp
+                        topStart = adp(19),
+                        topEnd = adp(19),
+                        bottomStart = adp(4),
+                        bottomEnd = adp(4)
                     )
                 )
-                .background(SettingsCardGrey)
+                .background(DarkGrey)
         ) {
             // Toggle row
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(68.dp)
-                    .padding(horizontal = 16.dp, vertical = 0.dp),
+                    .height(adp(56))
+                    .padding(horizontal = adp(16), vertical = adp(0)),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
                     text = "Always On Display",
                     fontFamily = NType82FontFamily,
-                    fontSize = 20.sp,
+                    fontSize = asp(20),
                     color = if (settings.keepScreenAwake) PaperWhite else PaperWhite.copy(alpha = 0.4f),
                     modifier = Modifier.weight(1f)
                 )
@@ -157,18 +157,18 @@ fun SettingsScreen(
             
             // Warning text
             if (!settings.keepScreenAwake) {
-                Spacer(modifier = Modifier.height(0.dp))
+                Spacer(modifier = Modifier.height(adp(0)))
                 Text(
                     text = "*Requires \"Keep The Screen On\" to be enabled.",
                     fontFamily = NType82FontFamily,
-                    fontSize = 14.sp,
+                    fontSize = asp(14),
                     color = PaperWhite.copy(alpha = 0.6f),
-                    modifier = Modifier.padding(horizontal = 16.dp)
+                    modifier = Modifier.padding(horizontal = adp(16))
                 )
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(adp(12)))
             }
         }
-        Spacer(modifier = Modifier.height(3.dp))
+        Spacer(modifier = Modifier.height(adp(3)))
         SettingRow(
             label = "Keep The Screen On",
             checked = settings.keepScreenAwake,
@@ -180,11 +180,11 @@ fun SettingsScreen(
             isLast = true
         )
 
-        Spacer(modifier = Modifier.height(28.dp))
+        Spacer(modifier = Modifier.height(adp(28)))
 
         // SECTION 4 — SOUND
         SectionLabel(text = "Sound")
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(adp(10)))
 
         // Sound Settings Rows
         SettingRow(
@@ -194,7 +194,7 @@ fun SettingsScreen(
             isFirst = true,
             isLast = false
         )
-        Spacer(modifier = Modifier.height(3.dp))
+        Spacer(modifier = Modifier.height(adp(3)))
         SettingRow(
             label = "Timer Start Reminder",
             checked = settings.beepSound,
@@ -202,7 +202,7 @@ fun SettingsScreen(
             isFirst = false,
             isLast = false
         )
-        Spacer(modifier = Modifier.height(3.dp))
+        Spacer(modifier = Modifier.height(adp(3)))
         SettingRow(
             label = "Timer End Reminder",
             checked = settings.timerEndReminder,
@@ -210,7 +210,7 @@ fun SettingsScreen(
             isFirst = false,
             isLast = false
         )
-        Spacer(modifier = Modifier.height(3.dp))
+        Spacer(modifier = Modifier.height(adp(3)))
         SettingRow(
             label = "Haptic Feedback",
             checked = settings.hapticFeedback,
@@ -218,7 +218,7 @@ fun SettingsScreen(
             isFirst = false,
             isLast = false
         )
-        Spacer(modifier = Modifier.height(3.dp))
+        Spacer(modifier = Modifier.height(adp(3)))
         
         // Background Music - Single expandable card
         Column(
@@ -226,27 +226,27 @@ fun SettingsScreen(
                 .fillMaxWidth()
                 .clip(
                     RoundedCornerShape(
-                        topStart = 4.dp,
-                        topEnd = 4.dp,
-                        bottomStart = 19.dp,
-                        bottomEnd = 19.dp
+                        topStart = adp(4),
+                        topEnd = adp(4),
+                        bottomStart = adp(19),
+                        bottomEnd = adp(19)
                     )
                 )
-                .background(SettingsCardGrey)
+                .background(DarkGrey)
         ) {
             // Toggle row
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(68.dp)
-                    .padding(horizontal = 16.dp, vertical = 0.dp),
+                    .height(adp(56))
+                    .padding(horizontal = adp(16), vertical = adp(0)),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
                     text = "Background Music",
                     fontFamily = NType82FontFamily,
-                    fontSize = 20.sp,
+                    fontSize = asp(20),
                     color = PaperWhite,
                     modifier = Modifier.weight(1f)
                 )
@@ -262,12 +262,12 @@ fun SettingsScreen(
             
             // Expanded content
             if (settings.backgroundMusic) {
-                Spacer(modifier = Modifier.height(0.dp))
+                Spacer(modifier = Modifier.height(adp(0)))
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(62.dp)
-                        .padding(horizontal = 32.dp, vertical = 0.dp),
+                        .height(adp(56))
+                        .padding(horizontal = adp(16), vertical = adp(0)),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -281,7 +281,7 @@ fun SettingsScreen(
                                 filename.take(25).let { if (filename.length > 25) "$it..." else it }
                             else "Add Audio",
                             fontFamily = NType82FontFamily,
-                            fontSize = 16.sp,
+                            fontSize = asp(16),
                             color = PaperWhite.copy(alpha = if (filename != null) 1.0f else 0.6f),
                             maxLines = 1,
                             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
@@ -289,28 +289,32 @@ fun SettingsScreen(
                     }
                     Box(
                         modifier = Modifier
-                            .size(33.dp)
+                            .size(adp(33))
                             .clip(CircleShape)
-                            .border(3.dp, PaperWhite, CircleShape)
-                            .clickable { onPickWorkAudio { uri -> uri?.let { viewModel.setWorkAudioUriWithFilenameExtraction(it) } } },
+                            .border(adp(3), PaperWhite, CircleShape)
+                            .smoothClick {
+                                onPickWorkAudio { uri ->
+                                    uri?.let { viewModel.setWorkAudioUriWithFilenameExtraction(it) }
+                                }
+                            },
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Default.Add,
                             contentDescription = "Add Work Audio",
                             tint = PaperWhite,
-                            modifier = Modifier.size(30.dp)
+                            modifier = Modifier.size(adp(30))
                         )
                     }
                 }
             }
         }
 
-        Spacer(modifier = Modifier.height(28.dp))
+        Spacer(modifier = Modifier.height(adp(28)))
 
         // SECTION 5 — DATA STORE
         SectionLabel(text = "Data Store")
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(adp(10)))
 
         // Data Store Rows
         ActionRow(
@@ -319,7 +323,7 @@ fun SettingsScreen(
             isFirst = true,
             isLast = false
         )
-        Spacer(modifier = Modifier.height(3.dp))
+        Spacer(modifier = Modifier.height(adp(3)))
         ActionRow(
             label = "Import Data",
             onClick = { onImportBackup() },
@@ -327,7 +331,7 @@ fun SettingsScreen(
             isLast = true
         )
 
-        Spacer(modifier = Modifier.height(40.dp))
+        Spacer(modifier = Modifier.height(adp(40)))
     }
 
     // Restore Confirmation Dialog
@@ -372,7 +376,7 @@ fun SettingsScreen(
                     )
                 }
             },
-            containerColor = SettingsCardGrey
+            containerColor = DarkGrey
         )
     }
 }
@@ -382,7 +386,7 @@ fun SectionLabel(text: String) {
     Text(
         text = text,
         fontFamily = NType82FontFamily,
-        fontSize = 14.sp,
+        fontSize = asp(14),
         color = PaperWhite.copy(alpha = 0.6f),
         modifier = Modifier.fillMaxWidth()
     )
@@ -397,7 +401,7 @@ fun SettingsCard(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(cornerRadius))
-            .background(SettingsCardGrey)
+            .background(DarkGrey)
     ) {
         content()
     }
@@ -415,24 +419,24 @@ fun SettingRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(68.dp)
+            .height(adp(56))
             .clip(
                 RoundedCornerShape(
-                    topStart = if (isFirst) 19.dp else 4.dp,
-                    topEnd = if (isFirst) 19.dp else 4.dp,
-                    bottomStart = if (isLast) 19.dp else 4.dp,
-                    bottomEnd = if (isLast) 19.dp else 4.dp
+                    topStart = if (isFirst) adp(19) else adp(4),
+                    topEnd = if (isFirst) adp(19) else adp(4),
+                    bottomStart = if (isLast) adp(19) else adp(4),
+                    bottomEnd = if (isLast) adp(19) else adp(4)
                 )
             )
-            .background(SettingsCardGrey)
-            .padding(horizontal = 16.dp, vertical = 0.dp),
+            .background(DarkGrey)
+            .padding(horizontal = adp(16), vertical = adp(0)),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
             text = label,
             fontFamily = NType82FontFamily,
-            fontSize = 20.sp,
+            fontSize = asp(20),
             color = if (enabled) PaperWhite else PaperWhite.copy(alpha = 0.4f),
             modifier = Modifier.weight(1f)
         )
@@ -461,18 +465,18 @@ fun MusicPickerRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(68.dp)
+            .height(adp(56))
             .clip(
                 RoundedCornerShape(
-                    topStart = if (isFirst) 19.dp else 4.dp,
-                    topEnd = if (isFirst) 19.dp else 4.dp,
-                    bottomStart = if (isLast) 19.dp else 4.dp,
-                    bottomEnd = if (isLast) 19.dp else 4.dp
+                    topStart = if (isFirst) adp(19) else adp(4),
+                    topEnd = if (isFirst) adp(19) else adp(4),
+                    bottomStart = if (isLast) adp(19) else adp(4),
+                    bottomEnd = if (isLast) adp(19) else adp(4)
                 )
             )
-            .background(SettingsCardGrey)
-            .clickable { onPickWorkAudio() }
-            .padding(horizontal = 16.dp, vertical = 0.dp),
+            .background(DarkGrey)
+            .smoothClick(onClick = onPickWorkAudio)
+            .padding(horizontal = adp(16), vertical = adp(0)),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -483,7 +487,7 @@ fun MusicPickerRow(
             Text(
                 text = label,
                 fontFamily = NType82FontFamily,
-                fontSize = 20.sp,
+                fontSize = asp(20),
                 color = PaperWhite
             )
             if (workAudioUri != null || breakAudioUri != null) {
@@ -494,23 +498,23 @@ fun MusicPickerRow(
                         if (breakAudioUri != null) append("Break: ${Uri.parse(breakAudioUri).lastPathSegment?.take(20)}")
                     },
                     fontFamily = NType82FontFamily,
-                    fontSize = 12.sp,
+                    fontSize = asp(12),
                     color = PaperWhite.copy(alpha = 0.6f)
                 )
             }
         }
         Box(
             modifier = Modifier
-                .size(33.dp)
+                .size(adp(33))
                 .clip(CircleShape)
-                .border(2.dp, PaperWhite, CircleShape)
-                .clickable { onPickWorkAudio() },
+                .border(adp(2), PaperWhite, CircleShape)
+                .smoothClick(onClick = onPickWorkAudio),
             contentAlignment = Alignment.Center
         ) {
             Text(
                 text = "+",
                 fontFamily = NType82FontFamily,
-                fontSize = 35.sp,
+                fontSize = asp(35),
                 color = PaperWhite,
                 textAlign = TextAlign.Center
             )
@@ -528,25 +532,25 @@ fun ActionRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(68.dp)
+            .height(adp(56))
             .clip(
                 RoundedCornerShape(
-                    topStart = if (isFirst) 19.dp else 4.dp,
-                    topEnd = if (isFirst) 19.dp else 4.dp,
-                    bottomStart = if (isLast) 19.dp else 4.dp,
-                    bottomEnd = if (isLast) 19.dp else 4.dp
+                    topStart = if (isFirst) adp(19) else adp(4),
+                    topEnd = if (isFirst) adp(19) else adp(4),
+                    bottomStart = if (isLast) adp(19) else adp(4),
+                    bottomEnd = if (isLast) adp(19) else adp(4)
                 )
             )
-            .background(SettingsCardGrey)
-            .clickable { onClick() }
-            .padding(horizontal = 16.dp, vertical = 0.dp),
+            .background(DarkGrey)
+            .smoothClick(onClick = onClick)
+            .padding(horizontal = adp(16), vertical = adp(0)),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
             text = label,
             fontFamily = NType82FontFamily,
-            fontSize = 20.sp,
+            fontSize = asp(20),
             color = PaperWhite,
             modifier = Modifier.weight(1f)
         )
@@ -558,7 +562,7 @@ fun Divider() {
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(1.dp)
+            .height(adp(1))
             .background(SettingsDividerGrey)
     )
 }
@@ -568,9 +572,9 @@ fun HelperText(text: String) {
     Text(
         text = text,
         fontFamily = NType82FontFamily,
-        fontSize = 12.sp,
+        fontSize = asp(12),
         color = PaperWhite.copy(alpha = 0.4f),
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+        modifier = Modifier.padding(horizontal = adp(16), vertical = adp(8))
     )
 }
 
@@ -591,24 +595,24 @@ private fun SettingsScreenPreview() {
                     .fillMaxSize()
                     .background(Black)
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 28.dp)
+                    .padding(start = adp(40), end = adp(40))
             ) {
-                Spacer(modifier = Modifier.height(56.dp))
+                Spacer(modifier = Modifier.height(adp(56)))
 
                 // Page Heading
                 Text(
                     text = "Settings",
                     fontFamily = DotMatrixFontFamily,
-                    fontSize = 48.sp,
+                    fontSize = asp(48),
                     color = PaperWhite,
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                Spacer(modifier = Modifier.height(32.dp))
+                Spacer(modifier = Modifier.height(adp(32)))
 
                 // SECTION 2 — TIMER
                 SectionLabel(text = "Timer")
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(adp(10)))
 
                 SettingRow(
                     label = "Auto Start Session",
@@ -617,7 +621,7 @@ private fun SettingsScreenPreview() {
                     isFirst = true,
                     isLast = false
                 )
-                Spacer(modifier = Modifier.height(3.dp))
+                Spacer(modifier = Modifier.height(adp(3)))
                 SettingRow(
                     label = "Skip Break",
                     checked = false,
@@ -626,11 +630,11 @@ private fun SettingsScreenPreview() {
                     isLast = true
                 )
 
-                Spacer(modifier = Modifier.height(28.dp))
+                Spacer(modifier = Modifier.height(adp(28)))
 
                 // SECTION 3 — DISPLAY
                 SectionLabel(text = "Display")
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(adp(10)))
 
                 SettingRow(
                     label = "Always On Display",
@@ -640,7 +644,7 @@ private fun SettingsScreenPreview() {
                     isFirst = true,
                     isLast = false
                 )
-                Spacer(modifier = Modifier.height(3.dp))
+                Spacer(modifier = Modifier.height(adp(3)))
                 SettingRow(
                     label = "Keep The Screen On",
                     checked = true,
@@ -649,11 +653,11 @@ private fun SettingsScreenPreview() {
                     isLast = true
                 )
 
-                Spacer(modifier = Modifier.height(28.dp))
+                Spacer(modifier = Modifier.height(adp(28)))
 
                 // SECTION 4 — SOUND
                 SectionLabel(text = "Sound")
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(adp(10)))
 
                 SettingRow(
                     label = "Timer Ticking",
@@ -662,7 +666,7 @@ private fun SettingsScreenPreview() {
                     isFirst = true,
                     isLast = false
                 )
-                Spacer(modifier = Modifier.height(3.dp))
+                Spacer(modifier = Modifier.height(adp(3)))
                 SettingRow(
                     label = "Timer Start Reminder",
                     checked = false,
@@ -670,7 +674,7 @@ private fun SettingsScreenPreview() {
                     isFirst = false,
                     isLast = false
                 )
-                Spacer(modifier = Modifier.height(3.dp))
+                Spacer(modifier = Modifier.height(adp(3)))
                 SettingRow(
                     label = "Timer End Reminder",
                     checked = true,
@@ -678,7 +682,7 @@ private fun SettingsScreenPreview() {
                     isFirst = false,
                     isLast = false
                 )
-                Spacer(modifier = Modifier.height(3.dp))
+                Spacer(modifier = Modifier.height(adp(3)))
                 SettingRow(
                     label = "Haptic Feedback",
                     checked = false,
@@ -686,7 +690,7 @@ private fun SettingsScreenPreview() {
                     isFirst = false,
                     isLast = false
                 )
-                Spacer(modifier = Modifier.height(3.dp))
+                Spacer(modifier = Modifier.height(adp(3)))
                 SettingRow(
                     label = "Background Music",
                     checked = false,
@@ -695,11 +699,11 @@ private fun SettingsScreenPreview() {
                     isLast = true
                 )
 
-                Spacer(modifier = Modifier.height(28.dp))
+                Spacer(modifier = Modifier.height(adp(28)))
 
                 // SECTION 5 — DATA STORE
                 SectionLabel(text = "Data Store")
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(adp(10)))
 
                 ActionRow(
                     label = "Backup Data",
@@ -707,7 +711,7 @@ private fun SettingsScreenPreview() {
                     isFirst = true,
                     isLast = false
                 )
-                Spacer(modifier = Modifier.height(3.dp))
+                Spacer(modifier = Modifier.height(adp(3)))
                 ActionRow(
                     label = "Import Data",
                     onClick = {},
@@ -715,7 +719,7 @@ private fun SettingsScreenPreview() {
                     isLast = true
                 )
 
-                Spacer(modifier = Modifier.height(40.dp))
+                Spacer(modifier = Modifier.height(adp(40)))
             }
         }
     }

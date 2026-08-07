@@ -1,11 +1,13 @@
 package com.nothing.nothingpomodoro.ui.theme
 
 import androidx.compose.material3.Typography
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.sp
 import com.nothing.nothingpomodoro.R
+import com.nothing.nothingpomodoro.ui.layout.asp
 
 val NType82FontFamily = FontFamily(Font(R.font.ntype82_regular))
 val DotMatrixFontFamily = FontFamily(Font(R.font.ndot_55))
@@ -28,6 +30,15 @@ val Typography = Typography(
     labelSmall = TextStyle(fontFamily = NType82FontFamily)
 )
 
+/** Reference design: 64sp / 1sp letter spacing; scales with [asp] on other devices. */
+@Composable
+fun dotMatrixStyle(): TextStyle = TextStyle(
+    fontFamily = DotMatrixFontFamily,
+    fontSize = asp(64),
+    letterSpacing = asp(1)
+)
+
+/** Non-scaling style; prefer [dotMatrixStyle] in UI under [ProvideScreenAdaptation]. */
 val DotMatrix = TextStyle(
     fontFamily = DotMatrixFontFamily,
     fontSize = 64.sp,

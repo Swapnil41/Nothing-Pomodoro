@@ -1,5 +1,6 @@
 package com.nothing.nothingpomodoro.ui.components
 
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
@@ -19,14 +20,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.unit.dp
+import com.nothing.nothingpomodoro.ui.layout.adp
 import com.nothing.nothingpomodoro.ui.theme.PaperWhite
 import com.nothing.nothingpomodoro.ui.theme.SettingsCardGrey
-
-private val TrackWidth = 110.dp
-private val TrackHeight = 68.dp
-private val ThumbSize = 56.dp
-private val ThumbPadding = 6.dp
 
 @Composable
 fun NothingToggle(
@@ -34,24 +30,33 @@ fun NothingToggle(
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val trackWidth = adp(110)
+    val trackHeight = adp(68)
+    val thumbSize = adp(56)
+    val thumbPadding = adp(6)
+    val trackBorder = adp(2)
+
     val thumbOffset by animateDpAsState(
-        targetValue = if (checked) TrackWidth - ThumbSize - ThumbPadding else ThumbPadding,
-        animationSpec = spring(),
+        targetValue = if (checked) trackWidth - thumbSize - thumbPadding else thumbPadding,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
         label = "toggleThumb"
     )
 
     Box(
         modifier = modifier
-            .width(TrackWidth)
-            .height(TrackHeight)
-            .clip(RoundedCornerShape(TrackHeight / 2))
+            .width(trackWidth)
+            .height(trackHeight)
+            .clip(RoundedCornerShape(trackHeight / 2))
             .then(
                 if (checked) {
                     Modifier.background(PaperWhite)
                 } else {
                     Modifier
                         .background(SettingsCardGrey)
-                        .border(2.dp, PaperWhite, RoundedCornerShape(TrackHeight / 2))
+                        .border(trackBorder, PaperWhite, RoundedCornerShape(trackHeight / 2))
                 }
             )
             .clickable(
@@ -64,7 +69,7 @@ fun NothingToggle(
         Box(
             modifier = Modifier
                 .offset(x = thumbOffset)
-                .size(ThumbSize)
+                .size(thumbSize)
                 .clip(CircleShape)
                 .background(if (checked) SettingsCardGrey else PaperWhite)
         )
