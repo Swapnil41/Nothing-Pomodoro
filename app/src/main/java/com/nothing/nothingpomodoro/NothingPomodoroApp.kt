@@ -16,10 +16,12 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import coil.ImageLoader
 import com.nothing.nothingpomodoro.ui.KeepScreenAwakeEffect
+import com.nothing.nothingpomodoro.ui.navigation.smoothComposable
 import com.nothing.nothingpomodoro.ui.theme.Black
 import com.nothing.nothingpomodoro.ui.theme.NothingPomodoroTheme
 import com.nothing.nothingpomodoro.ui.viewmodel.SettingsViewModel
 import com.nothing.nothingpomodoro.viewmodel.FrontPageViewModel
+import kotlinx.coroutines.flow.map
 
 object Routes {
     const val FRONT = "front"
@@ -49,7 +51,9 @@ fun NothingPomodoroApp(
     
     Log.d("NothingPomodoroApp", "SettingsViewModel instance: ${settingsViewModel.hashCode()}")
 
-    val frontState by frontPageViewModel.uiState.collectAsStateWithLifecycle()
+    val isTimerRunning by frontPageViewModel.uiState
+        .map { it.isTimerRunning }
+        .collectAsStateWithLifecycle(initialValue = false)
     val settings by settingsViewModel.settings.collectAsStateWithLifecycle()
 
     LaunchedEffect(settings) {
@@ -70,7 +74,7 @@ fun NothingPomodoroApp(
 
     KeepScreenAwakeEffect(
         keepScreenAwake = settings.keepScreenAwake,
-        isTimerRunning = frontState.isTimerRunning
+        isTimerRunning = isTimerRunning
     )
 
     LaunchedEffect(getImportedBackupUri()) {
@@ -108,18 +112,26 @@ fun NothingPomodoroApp(
                 composable(Routes.FRONT) {
                     FrontPageScreen(
                         viewModel = frontPageViewModel,
-                        onNavigateToDashboard = { navController.navigate(Routes.DASHBOARD) },
-                        onNavigateToSettings = { navController.navigate(Routes.SETTINGS) },
+                        onNavigateToDashboard = {
+                            navController.navigate(Routes.DASHBOARD) {
+                                launchSingleTop = true
+                            }
+                        },
+                        onNavigateToSettings = {
+                            navController.navigate(Routes.SETTINGS) {
+                                launchSingleTop = true
+                            }
+                        },
                         onPickIcon = onPickIcon,
                         getSelectedIconUri = getSelectedIconUri,
                         clearSelectedIconUri = clearSelectedIconUri,
                         imageLoader = imageLoader
                     )
                 }
-                composable(Routes.DASHBOARD) {
+                smoothComposable(Routes.DASHBOARD) {
                     DashboardScreen(onBack = { navController.popBackStack() })
                 }
-                composable(Routes.SETTINGS) {
+                smoothComposable(Routes.SETTINGS) {
                     SettingsScreen(
                         viewModel = settingsViewModel,
                         onBack = { navController.popBackStack() },

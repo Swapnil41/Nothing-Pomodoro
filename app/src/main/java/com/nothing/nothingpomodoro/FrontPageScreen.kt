@@ -1,4 +1,4 @@
-package com.nothing.nothingpomodoro
+﻿package com.nothing.nothingpomodoro
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -21,7 +21,7 @@ import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
@@ -43,13 +43,20 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
+import androidx.lifecycle.DefaultLifecycleObserver
+import com.nothing.nothingpomodoro.ui.interaction.smoothClick
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -65,8 +72,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import com.nothing.nothingpomodoro.ui.layout.adp
+import com.nothing.nothingpomodoro.ui.layout.asp
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
@@ -121,16 +128,20 @@ fun FrontPageScreen(
         }
     }
 
-    // Restore system UI when composable is disposed
-    androidx.compose.ui.platform.LocalLifecycleOwner.current.lifecycle.addObserver(
-        object : androidx.lifecycle.DefaultLifecycleObserver {
+    val lifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, insetsController, window, viewModel) {
+        val observer = object : DefaultLifecycleObserver {
             override fun onPause(owner: androidx.lifecycle.LifecycleOwner) {
                 insetsController?.show(WindowInsetsCompat.Type.systemBars())
                 window?.let { WindowCompat.setDecorFitsSystemWindows(it, true) }
                 viewModel.setAodVisible(false)
             }
         }
-    )
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
 
     FrontPageContent(
         uiState = uiState,
@@ -197,7 +208,6 @@ private fun FrontPageContent(
 
     // Inactivity detection for AOD
     var lastInteractionTime by remember { mutableStateOf(System.currentTimeMillis()) }
-    val coroutineScope = rememberCoroutineScope()
 
     // Reset inactivity timer on any interaction
     LaunchedEffect(uiState.isTimerRunning, uiState.isAodVisible) {
@@ -227,21 +237,22 @@ private fun FrontPageContent(
         }
     }
 
-    // Blinking animation for all sets complete
-    var isVisible by remember { mutableStateOf(true) }
-    var alpha by remember { mutableFloatStateOf(1f) }
+    // Blinking animation for all sets complete (GPU-friendly; avoids manual state stepping)
+    val infiniteTransition = rememberInfiniteTransition(label = "completeBlink")
+    val animatedCompleteAlpha by infiniteTransition.animateFloat(
+        initialValue = 1f,
+        targetValue = 0.35f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(500),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "completeBlinkAlpha"
+    )
+    val completeBlinkAlpha = if (uiState.allSetsComplete) animatedCompleteAlpha else 1f
     LaunchedEffect(uiState.allSetsComplete) {
         if (uiState.allSetsComplete) {
-            var blinkCount = 0
-            while (blinkCount < 6) { // 3 blinks = 6 state changes (on/off)
-                delay(500)
-                alpha = if (alpha == 1f) 0f else 1f
-                blinkCount++
-            }
-            // After 3 seconds (3 blinks), trigger reset
+            delay(3000)
             onResetAfterCompletion()
-        } else {
-            alpha = 1f
         }
     }
 
@@ -279,10 +290,10 @@ private fun FrontPageContent(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(
-                                start = 27.dp,
-                                end = 27.dp,
-                                top = 16.dp,
-                                bottom = 0.dp
+                                start = adp(27),
+                                end = adp(27),
+                                top = adp(16),
+                                bottom = adp(0)
                     ),
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
@@ -291,16 +302,16 @@ private fun FrontPageContent(
                     contentDescription = "Dashboard",
                     tint = PaperWhite,
                     modifier = Modifier
-                        .size(30.dp)
-                        .clickable(onClick = onNavigateToDashboard)
+                        .size(adp(30))
+                        .smoothClick(onClick = onNavigateToDashboard)
                 )
                 Icon(
                     imageVector = Icons.Filled.Settings,
                     contentDescription = "Settings",
                     tint = PaperWhite,
                     modifier = Modifier
-                        .size(30.dp)
-                        .clickable(onClick = onNavigateToSettings)
+                        .size(adp(30))
+                        .smoothClick(onClick = onNavigateToSettings)
                 )
             }
         }
@@ -308,20 +319,20 @@ private fun FrontPageContent(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 24.dp, end = 24.dp),
+                .padding(start = adp(24), end = adp(24)),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             if (!uiState.isFocusMode) {
 
                 // ── GAP FROM ICONS BOTTOM TO PILL TOP ─────────
-                Spacer(modifier = Modifier.height(118.dp))
+                Spacer(modifier = Modifier.height(adp(118)))
 
                 // ── PILL WITH DOTS INSIDE ──────────────────────
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .size(width = 131.dp, height = 57.dp)
-                        .clip(RoundedCornerShape(38.dp))
+                        .size(width = adp(131), height = adp(57))
+                        .clip(RoundedCornerShape(adp(38)))
                         .background(SignatureRed)
                         .pointerInput(uiState.canAccessRest, uiState.currentMode) {
                             detectHorizontalDragGestures(
@@ -345,28 +356,28 @@ private fun FrontPageContent(
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
-                        modifier = Modifier.padding(top = 15.dp)
+                        modifier = Modifier.padding(top = adp(15))
                     ) {
                         // ── PILL TEXT ──────────────────────────
                         Text(
                             text = uiState.pillLabel,
                             fontFamily = NType82FontFamily,
-                            fontSize = 20.sp,
+                            fontSize = asp(20),
                             color = PaperWhite,
                             textAlign = TextAlign.Center
                         )
 
                         // ── NAVIGATION DOTS INSIDE PILL ────────
-                        Spacer(modifier = Modifier.height(6.dp))
+                        Spacer(modifier = Modifier.height(adp(6)))
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(adp(4)),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             val leftActive = uiState.currentMode != TimerMode.REST
                             val rightActive = uiState.currentMode == TimerMode.REST
                             Box(
                                 modifier = Modifier
-                                    .size(8.dp)
+                                    .size(adp(8))
                                     .clip(CircleShape)
                                     .background(
                                         if (!uiState.showNavigationDots) Color.Transparent
@@ -376,7 +387,7 @@ private fun FrontPageContent(
                             )
                             Box(
                                 modifier = Modifier
-                                    .size(8.dp)
+                                    .size(adp(8))
                                     .clip(CircleShape)
                                     .background(
                                         if (!uiState.showNavigationDots) Color.Transparent
@@ -389,7 +400,7 @@ private fun FrontPageContent(
                 }
 
                 // ── GAP FROM PILL TO TIMER ─────────────────────
-                Spacer(modifier = Modifier.height(24.dp))
+                Spacer(modifier = Modifier.height(adp(24)))
             }
 
             // ── TIMER MM ──────────────────────────────────────
@@ -446,12 +457,12 @@ private fun FrontPageContent(
                                 Text(
                                     text = digit.toString(),
                                     fontFamily = DotMatrixFontFamily,
-                                    fontSize = 115.sp,
-                                    lineHeight = 115.sp,
+                                    fontSize = asp(115),
+                                    lineHeight = asp(115),
                                     color = PaperWhite,
                                     textAlign = TextAlign.Center,
                                     maxLines = 1,
-                                    modifier = Modifier.width(70.dp)
+                                    modifier = Modifier.width(adp(70))
                                 )
                             }
                         }
@@ -465,12 +476,12 @@ private fun FrontPageContent(
                                 Text(
                                     text = digit.toString(),
                                     fontFamily = DotMatrixFontFamily,
-                                    fontSize = 85.sp,
-                                    lineHeight = 85.sp,
+                                    fontSize = asp(85),
+                                    lineHeight = asp(85),
                                     color = Color(0xFF666666),
                                     textAlign = TextAlign.Center,
                                     maxLines = 1,
-                                    modifier = Modifier.width(50.dp)
+                                    modifier = Modifier.width(adp(50))
                                 )
                             }
                         }
@@ -484,12 +495,12 @@ private fun FrontPageContent(
                                 Text(
                                     text = digit.toString(),
                                     fontFamily = DotMatrixFontFamily,
-                                    fontSize = 85.sp,
-                                    lineHeight = 85.sp,
+                                    fontSize = asp(85),
+                                    lineHeight = asp(85),
                                     color = Color(0xFF666666),
                                     textAlign = TextAlign.Center,
                                     maxLines = 1,
-                                    modifier = Modifier.width(50.dp)
+                                    modifier = Modifier.width(adp(50))
                                 )
                             }
                         }
@@ -498,9 +509,9 @@ private fun FrontPageContent(
                         Text(
                             text = "Swipe to set rest minutes (${uiState.restMinutes})",
                             fontFamily = NType82FontFamily,
-                            fontSize = 12.sp,
+                            fontSize = asp(12),
                             color = QuickSilver,
-                            modifier = Modifier.padding(top = 4.dp)
+                            modifier = Modifier.padding(top = adp(4))
                         )
                     }
                 } else {
@@ -513,12 +524,12 @@ private fun FrontPageContent(
                             Text(
                                 text = digit.toString(),
                                 fontFamily = DotMatrixFontFamily,
-                                fontSize = 115.sp,
-                                lineHeight = 115.sp,
+                                fontSize = asp(115),
+                                lineHeight = asp(115),
                                 color = PaperWhite,
                                 textAlign = TextAlign.Center,
                                 maxLines = 1,
-                                modifier = Modifier.width(70.dp)
+                                modifier = Modifier.width(adp(70))
                             )
                         }
                     }
@@ -526,7 +537,7 @@ private fun FrontPageContent(
             }
 
             // ── GAP BETWEEN MM AND SS ──────────────────────────
-            Spacer(modifier = Modifier.height(0.dp))
+            Spacer(modifier = Modifier.height(adp(0)))
 
             // ── TIMER SS ──────────────────────────────────────
             // Display each digit separately with fixed width for consistent spacing
@@ -538,12 +549,12 @@ private fun FrontPageContent(
                     Text(
                         text = digit.toString(),
                         fontFamily = DotMatrixFontFamily,
-                        fontSize = 115.sp,
-                        lineHeight = 115.sp,
+                        fontSize = asp(115),
+                        lineHeight = asp(115),
                         color = PaperWhite,
                         textAlign = TextAlign.Center,
                         maxLines = 1,
-                        modifier = Modifier.width(70.dp)
+                        modifier = Modifier.width(adp(70))
                     )
                 }
             }
@@ -554,46 +565,52 @@ private fun FrontPageContent(
                     Text(
                         text = if (uiState.allSetsComplete) "All sets complete" else "${uiState.currentSet} / ${uiState.selectedTask?.totalSets ?: 1}",
                         fontFamily = NType82FontFamily,
-                        fontSize = 16.sp,
+                        fontSize = asp(16),
                         color = if (uiState.allSetsComplete) QuickSilver else QuickSilver,
                         textAlign = TextAlign.Center,
-                        modifier = Modifier.alpha(alpha)
+                        modifier = Modifier.alpha(completeBlinkAlpha)
                     )
                 }
 
-                Spacer(modifier = Modifier.height(20.dp))
+                Spacer(modifier = Modifier.height(adp(20)))
 
                 // ── BUTTONS ROW ───────────────────────────────
                 Row(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     RestartIcon(
-                        size = 36.dp,
+                        size = adp(36),
                         color = buttonColor,
-                        modifier = Modifier.clickable(onClick = onRestart)
+                        modifier = Modifier.smoothClick(onClick = onRestart)
                     )
-                    Spacer(modifier = Modifier.width(16.dp)) // restart ↔ play/pause gap (unchanged)
+                    Spacer(modifier = Modifier.width(adp(16))) // restart ↔ play/pause gap (unchanged)
                     Box(
                         modifier = Modifier
-                            .size(50.dp)
-                            .clip(RoundedCornerShape(12.dp))
+                            .size(adp(50))
+                            .clip(RoundedCornerShape(adp(12)))
                             .background(buttonColor)
-                            .clickable(onClick = onTogglePlayPause),
+                            .smoothClick(onClick = onTogglePlayPause),
                         contentAlignment = Alignment.Center
                     ) {
-                        if (uiState.isTimerRunning) {
-                            RoundedPauseIcon(size = 36.dp, color = PaperWhite, modifier = Modifier.padding(start = 9.dp))
+                        Crossfade(
+                            targetState = uiState.isTimerRunning,
+                            animationSpec = tween(160),
+                            label = "playPause"
+                        ) { running ->
+                        if (running) {
+                            RoundedPauseIcon(size = adp(36), color = PaperWhite, modifier = Modifier.padding(start = adp(9)))
                         } else {
                             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                RoundedPlayIcon(size = 36.dp, modifier = Modifier.padding(start = 3.dp))
+                                RoundedPlayIcon(size = adp(36), modifier = Modifier.padding(start = adp(3)))
                             }
                         }
+                        }
                     }
-                    Spacer(modifier = Modifier.width(19.dp)) // play/pause ↔ skip gap (change this value)
+                    Spacer(modifier = Modifier.width(adp(19))) // play/pause ↔ skip gap (change this value)
                     SkipIcon(
-                        size = 30.dp,
+                        size = adp(30),
                         color = buttonColor,
-                        modifier = Modifier.clickable(onClick = onSkip)
+                        modifier = Modifier.smoothClick(onClick = onSkip)
                     )
                 }
             }
@@ -604,29 +621,30 @@ private fun FrontPageContent(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 40.dp, end = 40.dp, bottom = 16.dp)
+                    .padding(start = adp(40), end = adp(40), bottom = adp(16))
             ) {
-                Spacer(modifier = Modifier.height(17.dp)) // ← always 53dp gap
+                Spacer(modifier = Modifier.height(adp(17))) // ← always 53dp gap
 
                 if (uiState.showTaskList &&
                     uiState.currentMode != TimerMode.REST &&
                     uiState.tasks.isNotEmpty()
                 ) {
                     uiState.tasks.forEachIndexed { index, task ->
+                        key(task.id) {
                         val isFirst = index == 0
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(
                                     RoundedCornerShape(
-                                        topStart = if (isFirst) 19.dp else 4.dp,
-                                        topEnd = if (isFirst) 19.dp else 4.dp,
-                                        bottomStart = 4.dp,
-                                        bottomEnd = 4.dp
+                                        topStart = if (isFirst) adp(19) else adp(4),
+                                        topEnd = if (isFirst) adp(19) else adp(4),
+                                        bottomStart = adp(4),
+                                        bottomEnd = adp(4)
                                     )
                                 )
                                 .background(DarkGrey)
-                                .padding(horizontal = 16.dp)
+                                .padding(horizontal = adp(16))
                         ) {
                             TaskListRow(
                                 task = task,
@@ -636,7 +654,8 @@ private fun FrontPageContent(
                                 imageLoader = imageLoader
                             )
                         }
-                        Spacer(modifier = Modifier.height(3.dp))
+                        Spacer(modifier = Modifier.height(adp(3)))
+                        }
                     }
 
 // Add Activity bar
@@ -645,20 +664,20 @@ private fun FrontPageContent(
                             .fillMaxWidth()
                             .clip(
                                 RoundedCornerShape(
-                                    topStart = 4.dp,
-                                    topEnd = 4.dp,
-                                    bottomStart = 19.dp,
-                                    bottomEnd = 19.dp
+                                    topStart = adp(4),
+                                    topEnd = adp(4),
+                                    bottomStart = adp(19),
+                                    bottomEnd = adp(19)
                                 )
                             )
                             .background(DarkGrey)
-                            .clickable(onClick = onAddTask)
-                            .padding(horizontal = 16.dp)
+                            .smoothClick(onClick = onAddTask)
+                            .padding(horizontal = adp(16))
                     ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(56.dp),
+                                .height(adp(56)),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
@@ -666,39 +685,39 @@ private fun FrontPageContent(
                                 contentDescription = "Add activity",
                                 tint = PaperWhite,
                                 modifier = Modifier
-                                    .size(30.dp)
-                                    .padding(start = 3.dp)
+                                    .size(adp(30))
+                                    .padding(start = adp(3))
                             )
                             Text(
                                 text = "Add Activity",
                                 fontFamily = NType82FontFamily,
-                                fontSize = 20.sp,
+                                fontSize = asp(20),
                                 color = PaperWhite,
-                                modifier = Modifier.padding(start = 12.dp, top = 8.dp, bottom = 5.dp)
+                                modifier = Modifier.padding(start = adp(12), top = adp(8), bottom = adp(5))
                             )
                         }
                     }
-                    Spacer(modifier = Modifier.height(17.dp))
+                    Spacer(modifier = Modifier.height(adp(17)))
                 }
 
                 // ── GLYPH TOGGLE ──────────────────────────────
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(19.dp))
+                        .clip(RoundedCornerShape(adp(19)))
                         .background(DarkGrey)
-                        .padding(horizontal = 16.dp)
+                        .padding(horizontal = adp(16))
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(56.dp),
+                            .height(adp(56)),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Canvas(
                             modifier = Modifier
-                                .size(24.dp)
-                                .offset(x = 9.dp)
+                                .size(adp(24))
+                                .offset(x = adp(9))
                         ) {
                             val w = this.size.width
                             val h = this.size.height
@@ -896,11 +915,11 @@ private fun FrontPageContent(
                         Text(
                             text = "Glyph Interface",
                             fontFamily = NType82FontFamily,
-                            fontSize = 20.sp,
+                            fontSize = asp(20),
                             color = PaperWhite,
                             modifier = Modifier
                                 .weight(1f)
-                                .padding(start = 18.dp)
+                                .padding(start = adp(18))
                         )
                         Switch(
                             checked = uiState.isGlyphEnabled,
@@ -919,10 +938,10 @@ private fun FrontPageContent(
 
                                     "breathes slowly when a break begins.",
                             fontFamily = NType82FontFamily,
-                            fontSize = 12.sp,
-                            lineHeight = 14.sp,
+                            fontSize = asp(12),
+                            lineHeight = asp(14),
                             color = QuickSilver,
-                            modifier = Modifier.padding(top = 8.dp, bottom = 12.dp)
+                            modifier = Modifier.padding(top = adp(8), bottom = adp(12))
                         )
                     }
                 }
@@ -979,16 +998,16 @@ private fun AodTimerOverlay(
                     Text(
                         text = digit.toString(),
                         fontFamily = DotMatrixFontFamily,
-                        fontSize = 200.sp,
-                        lineHeight = 200.sp,
+                        fontSize = asp(200),
+                        lineHeight = asp(200),
                         color = PaperWhite,
                         textAlign = TextAlign.Center,
                         maxLines = 1,
-                        modifier = Modifier.width(130.dp)
+                        modifier = Modifier.width(adp(130))
                     )
                 }
             }
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(adp(20)))
             // Display each digit separately with fixed width for consistent spacing
             Row(
                 horizontalArrangement = Arrangement.Center,
@@ -998,12 +1017,12 @@ private fun AodTimerOverlay(
                     Text(
                         text = digit.toString(),
                         fontFamily = DotMatrixFontFamily,
-                        fontSize = 200.sp,
-                        lineHeight = 200.sp,
+                        fontSize = asp(200),
+                        lineHeight = asp(200),
                         color = PaperWhite,
                         textAlign = TextAlign.Center,
                         maxLines = 1,
-                        modifier = Modifier.width(130.dp)
+                        modifier = Modifier.width(adp(130))
                     )
                 }
             }
@@ -1022,7 +1041,7 @@ private fun TaskListRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(56.dp)
+            .height(adp(56))
             .pointerInput(Unit) {
                 detectTapGestures(
                     onTap = { onSelect() },
@@ -1033,14 +1052,14 @@ private fun TaskListRow(
     ) {
         Box(
             modifier = Modifier
-                .size(30.dp)
-                .padding(start = 3.dp),
+                .size(adp(30))
+                .padding(start = adp(3)),
             contentAlignment = Alignment.Center
         ) {
             if (task.iconSvg != null) {
                 SvgIconCoil(
                     svgData = task.iconSvg,
-                    size = 30.dp,
+                    size = adp(30),
                     imageLoader = imageLoader
                 )
             }
@@ -1048,10 +1067,10 @@ private fun TaskListRow(
         Text(
             text = task.name,
             fontFamily = NType82FontFamily,
-            fontSize = 20.sp,
+            fontSize = asp(20),
             color = PaperWhite,
             modifier = Modifier.weight(1f)
-            .padding(start = 12.dp)
+            .padding(start = adp(12))
         )
         Switch(
             checked = isSelected,
@@ -1107,40 +1126,40 @@ private fun TaskDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Color(0xFF1E1E1E),
-        shape = RoundedCornerShape(17.dp),
+        shape = RoundedCornerShape(adp(17)),
         modifier = Modifier
-            .size(width = 300.dp, height = 500.dp),
+            .size(width = adp(300), height = adp(500)),
         properties = DialogProperties(usePlatformDefaultWidth = false),
         text = {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 0.dp)
+                    .padding(horizontal = adp(0))
                     .verticalScroll(rememberScrollState())
             ) {
 
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(adp(10)))
                 Text(
                     text = "Activity Name",
                     fontFamily = NType82FontFamily,
-                    fontSize = 20.sp,
+                    fontSize = asp(20),
                     color = PaperWhite,
                     modifier = Modifier
-                        .padding(bottom = 8.dp, start = 16.dp, end = 16.dp)
+                        .padding(bottom = adp(8), start = adp(16), end = adp(16))
                 )
 
-                Spacer(modifier = Modifier.height(5.dp))
+                Spacer(modifier = Modifier.height(adp(5)))
 
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(47.dp)
-                        .padding(start = 16.dp, end = 16.dp),
+                        .height(adp(47))
+                        .padding(start = adp(16), end = adp(16)),
                     textStyle = androidx.compose.ui.text.TextStyle(
                         fontFamily = NType82FontFamily,
-                        fontSize = 17.sp,
+                        fontSize = asp(17),
                         color = PaperWhite
                     ),
                     singleLine = true,
@@ -1150,69 +1169,69 @@ private fun TaskDialog(
                         focusedContainerColor = Color(0xFF1E1E1E),
                         unfocusedContainerColor = Color(0xFF1E1E1E)
                     ),
-                    shape = RoundedCornerShape(8.dp)
+                    shape = RoundedCornerShape(adp(8))
                 )
 
-                Spacer(modifier = Modifier.height(17.dp))
+                Spacer(modifier = Modifier.height(adp(17)))
 
                 Text(
                     text = "Activity Duration",
                     fontFamily = NType82FontFamily,
-                    fontSize = 17.sp,
+                    fontSize = asp(17),
                     color = PaperWhite,
-                    modifier = Modifier.padding(bottom = 8.dp, start = 16.dp)
+                    modifier = Modifier.padding(bottom = adp(8), start = adp(16))
                 )
-                Spacer(modifier = Modifier.height(5.dp))
+                Spacer(modifier = Modifier.height(adp(5)))
                 SliderWithIntervals(
                     value = workMinutes,
                     onValueChange = { workMinutes = it },
                     valueRange = 0f..59f,
                     steps = 13,
                     intervals = listOf(0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 59),
-                    modifier = Modifier.padding(start = 16.dp, end = 16.dp)
+                    modifier = Modifier.padding(start = adp(16), end = adp(16))
                 )
 
-                Spacer(modifier = Modifier.height(17.dp))
+                Spacer(modifier = Modifier.height(adp(17)))
 
                 Text(
                     text = "Break",
                     fontFamily = NType82FontFamily,
-                    fontSize = 17.sp,
+                    fontSize = asp(17),
                     color = PaperWhite,
-                    modifier = Modifier.padding(bottom = 8.dp, start = 16.dp)
+                    modifier = Modifier.padding(bottom = adp(8), start = adp(16))
                 )
 
-                Spacer(modifier = Modifier.height(5.dp))
+                Spacer(modifier = Modifier.height(adp(5)))
                 SliderWithIntervals(
                     value = breakMinutes,
                     onValueChange = { breakMinutes = it },
                     valueRange = 0f..59f,
                     steps = 58,
                     intervals = listOf(0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 59),
-                    modifier = Modifier.padding(start = 16.dp, end = 16.dp)
+                    modifier = Modifier.padding(start = adp(16), end = adp(16))
                 )
 
-                Spacer(modifier = Modifier.height(17.dp))
+                Spacer(modifier = Modifier.height(adp(17)))
 
                 Text(
                     text = "Session Repetition",
                     fontFamily = NType82FontFamily,
-                    fontSize = 17.sp,
+                    fontSize = asp(17),
                     color = PaperWhite,
-                    modifier = Modifier.padding(bottom = 8.dp, start = 16.dp)
+                    modifier = Modifier.padding(bottom = adp(8), start = adp(16))
                 )
 
-                Spacer(modifier = Modifier.height(5.dp))
+                Spacer(modifier = Modifier.height(adp(5)))
                 SliderWithIntervals(
                     value = totalSets,
                     onValueChange = { totalSets = it },
                     valueRange = 1f..10f,
                     steps = 8,
                     intervals = listOf(1, 2, 3, 4, 5, 6, 7, 8, 9, 10),
-                    modifier = Modifier.padding(start = 16.dp, end = 16.dp)
+                    modifier = Modifier.padding(start = adp(16), end = adp(16))
                 )
 
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(adp(16)))
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -1221,14 +1240,14 @@ private fun TaskDialog(
                     Text(
                         text = "Icon",
                         fontFamily = NType82FontFamily,
-                        fontSize = 17.sp,
+                        fontSize = asp(17),
                         color = PaperWhite,
                         modifier = Modifier.weight(1f)
                     )
                     Box(
                         modifier = Modifier
-                            .size(25.dp)
-                            .clip(RoundedCornerShape(6.dp))
+                            .size(adp(25))
+                            .clip(RoundedCornerShape(adp(6)))
                             .background(Color(0xFF666666))
                             .clickable { onPickIcon() },
                         contentAlignment = Alignment.Center
@@ -1237,7 +1256,7 @@ private fun TaskDialog(
                             imageVector = Icons.Filled.Add,
                             contentDescription = "Pick icon",
                             tint = PaperWhite,
-                            modifier = Modifier.size(16.dp)
+                            modifier = Modifier.size(adp(16))
                         )
                     }
                 }
@@ -1249,8 +1268,8 @@ private fun TaskDialog(
 
                 Box(
                     modifier = Modifier
-                        .size(width = 50.dp, height = 25.dp)
-                        .clip(RoundedCornerShape(25.dp))
+                        .size(width = adp(50), height = adp(25))
+                        .clip(RoundedCornerShape(adp(25)))
                         .background(Color(0xFF666666))
                         .clickable(
                             enabled = name.isNotBlank(),
@@ -1269,7 +1288,7 @@ private fun TaskDialog(
                     Text(
                         "Save",
                         fontFamily = NType82FontFamily,
-                        fontSize = 13.sp,
+                        fontSize = asp(13),
                         color = PaperWhite,
                         textAlign = TextAlign.Center
                     )
@@ -1277,12 +1296,12 @@ private fun TaskDialog(
             } else {
                 // Show both Save and Delete buttons for existing activities
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(adp(8))
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(width = 50.dp, height = 25.dp)
-                            .clip(RoundedCornerShape(25.dp))
+                            .size(width = adp(50), height = adp(25))
+                            .clip(RoundedCornerShape(adp(25)))
                             .background(Color(0xFF666666))
                             .clickable(
                                 enabled = name.isNotBlank(),
@@ -1301,15 +1320,15 @@ private fun TaskDialog(
                         Text(
                             "Save",
                             fontFamily = NType82FontFamily,
-                            fontSize = 13.sp,
+                            fontSize = asp(13),
                             color = PaperWhite,
                             textAlign = TextAlign.Center
                         )
                     }
                     Box(
                         modifier = Modifier
-                            .size(width = 50.dp, height = 25.dp)
-                            .clip(RoundedCornerShape(25.dp))
+                            .size(width = adp(50), height = adp(25))
+                            .clip(RoundedCornerShape(adp(25)))
                             .background(Color(0xFF666666))
                             .clickable { showDeleteConfirmation = true },
                         contentAlignment = Alignment.Center
@@ -1317,7 +1336,7 @@ private fun TaskDialog(
                         Text(
                             "Delete",
                             fontFamily = NType82FontFamily,
-                            fontSize = 13.sp,
+                            fontSize = asp(13),
                             color = PaperWhite,
                             textAlign = TextAlign.Center
                         )
@@ -1331,20 +1350,20 @@ private fun TaskDialog(
         AlertDialog(
             onDismissRequest = { showDeleteConfirmation = false },
             containerColor = Color(0xFF1E1E1E),
-            shape = RoundedCornerShape(17.dp),
+            shape = RoundedCornerShape(adp(17)),
             title = {
                 Text(
                     text = "Do you want to delete the activity ?",
                     fontFamily = NType82FontFamily,
-                    fontSize = 17.sp,
+                    fontSize = asp(17),
                     color = PaperWhite
                 )
             },
             confirmButton = {
                 Box(
                     modifier = Modifier
-                        .size(width = 50.dp, height = 17.dp)
-                        .clip(RoundedCornerShape(25.dp))
+                        .size(width = adp(50), height = adp(17))
+                        .clip(RoundedCornerShape(adp(25)))
                         .background(Color(0xFF666666))
                         .clickable {
                             onDelete?.invoke()
@@ -1356,7 +1375,7 @@ private fun TaskDialog(
                     Text(
                         "Yes",
                         fontFamily = NType82FontFamily,
-                        fontSize = 9.sp,
+                        fontSize = asp(9),
                         color = PaperWhite,
                         textAlign = TextAlign.Center
                     )
@@ -1365,8 +1384,8 @@ private fun TaskDialog(
             dismissButton = {
                 Box(
                     modifier = Modifier
-                        .size(width = 50.dp, height = 17.dp)
-                        .clip(RoundedCornerShape(25.dp))
+                        .size(width = adp(50), height = adp(17))
+                        .clip(RoundedCornerShape(adp(25)))
                         .background(Color(0xFF666666))
                         .clickable { showDeleteConfirmation = false },
                     contentAlignment = Alignment.Center
@@ -1374,7 +1393,7 @@ private fun TaskDialog(
                     Text(
                         "No",
                         fontFamily = NType82FontFamily,
-                        fontSize = 9.sp,
+                        fontSize = asp(9),
                         color = PaperWhite,
                         textAlign = TextAlign.Center
                     )
@@ -1576,12 +1595,12 @@ private fun SliderWithIntervals(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .offset(y = (-8).dp)
+            .offset(y = adp(-8))
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(30.dp)
+                .height(adp(30))
         ) {
             // Invisible slider for gesture handling (on top)
             Slider(
@@ -1595,7 +1614,7 @@ private fun SliderWithIntervals(
                 steps = steps,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(30.dp)
+                    .height(adp(30))
                     .alpha(0.01f), // Nearly invisible but still receives touch events
                 colors = androidx.compose.material3.SliderDefaults.colors(
                     activeTrackColor = Color.Transparent,
@@ -1604,21 +1623,27 @@ private fun SliderWithIntervals(
                 )
             )
 
+            val sliderBarHeight = adp(10)
+            val sliderBarCorner = adp(100)
+            val sliderDotRadius = adp(2)
+            val sliderThumbRadius = adp(12)
+            val sliderInnerRadius = adp(8)
+
             // Custom slider with SVG design (behind)
             Canvas(modifier = Modifier.fillMaxSize()) {
-                val barHeight = 10.dp.toPx()
+                val barHeight = sliderBarHeight.toPx()
                 val barY = size.height / 2 - barHeight / 2
 
                 // Horizontal bar
                 drawRoundRect(
                     color = Color(0xFF666666),
-                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(100.dp.toPx()),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(sliderBarCorner.toPx()),
                     size = androidx.compose.ui.geometry.Size(size.width, barHeight),
                     topLeft = androidx.compose.ui.geometry.Offset(0f, barY)
                 )
 
                 // Interval dots on the bar
-                val dotRadius = 2.dp.toPx()
+                val dotRadius = sliderDotRadius.toPx()
                 val segmentWidth = size.width / intervals.size
 
                 intervals.forEachIndexed { index, _ ->
@@ -1645,8 +1670,8 @@ private fun SliderWithIntervals(
                         ((value - valueRange.start) / (valueRange.endInclusive - valueRange.start)) * size.width
                     }
                 }
-                val thumbRadius = 12.dp.toPx()
-                val innerRadius = 8.dp.toPx()
+                val thumbRadius = sliderThumbRadius.toPx()
+                val innerRadius = sliderInnerRadius.toPx()
                 val y = size.height / 2
 
                 // Outer thumb circle (white)
@@ -1665,7 +1690,7 @@ private fun SliderWithIntervals(
             }
         }
 
-        Spacer(modifier = Modifier.height(7.dp))
+        Spacer(modifier = Modifier.height(adp(7)))
 
         Row(
             modifier = Modifier.fillMaxWidth()
@@ -1678,7 +1703,7 @@ private fun SliderWithIntervals(
                     Text(
                         text = interval.toString().padStart(2, '0'),
                         fontFamily = NType82FontFamily,
-                        fontSize = 12.sp,
+                        fontSize = asp(12),
                         color = PaperWhite
                     )
                 }
@@ -1689,13 +1714,13 @@ private fun SliderWithIntervals(
 
 @Composable
 private fun RoundedPlayIcon(
-    size: androidx.compose.ui.unit.Dp = 36.dp,
+    size: Dp? = null,
     color: Color = PaperWhite,
     modifier: Modifier = Modifier
-
 ) {
+    val iconSize = size ?: adp(36)
     androidx.compose.foundation.Canvas(
-        modifier = modifier.size(width = size * 0.8f, height = size)
+        modifier = modifier.size(width = iconSize * 0.8f, height = iconSize)
     ) {
         val path = androidx.compose.ui.graphics.Path()
         val w = this.size.width
@@ -1739,12 +1764,13 @@ private fun RoundedPlayIcon(
 
 @Composable
 private fun RoundedPauseIcon(
-    size: androidx.compose.ui.unit.Dp = 36.dp,
+    size: Dp? = null,
     color: Color = PaperWhite,
     modifier: Modifier = Modifier
 ) {
+    val iconSize = size ?: adp(36)
     androidx.compose.foundation.Canvas(
-        modifier = modifier.size(size)
+        modifier = modifier.size(iconSize)
     ) {
         val w = this.size.width
         val h = this.size.height
@@ -1774,12 +1800,13 @@ private fun RoundedPauseIcon(
 
 @Composable
 private fun RestartIcon(
-    size: androidx.compose.ui.unit.Dp = 32.dp,
+    size: Dp? = null,
     color: Color,
     modifier: Modifier = Modifier
 ) {
+    val iconSize = size ?: adp(32)
     Canvas(
-        modifier = modifier.size(size)
+        modifier = modifier.size(iconSize)
     ) {
         val w = this.size.width
         val h = this.size.height
@@ -1870,12 +1897,13 @@ private fun RestartIcon(
 
 @Composable
 private fun SkipIcon(
-    size: androidx.compose.ui.unit.Dp = 32.dp,
+    size: Dp? = null,
     color: Color,
     modifier: Modifier = Modifier
 ) {
+    val iconSize = size ?: adp(32)
     androidx.compose.foundation.Canvas(
-        modifier = modifier.size(width = size * 1.1f, height = size)
+        modifier = modifier.size(width = iconSize * 1.1f, height = iconSize)
     ) {
         val w = this.size.width
         val h = this.size.height
@@ -1962,7 +1990,7 @@ private fun TaskDialogPreview() {
             modifier = Modifier
                 .fillMaxSize()
                 .background(Color(0xFF1E1E1E))
-                .padding(0.dp),
+                .padding(adp(0)),
             contentAlignment = Alignment.Center
         ) {
             Column(
@@ -1973,9 +2001,9 @@ private fun TaskDialogPreview() {
                 Text(
                     text = "Activity Name",
                     fontFamily = NType82FontFamily,
-                    fontSize = 17.sp,
+                    fontSize = asp(17),
                     color = PaperWhite,
-                    modifier = Modifier.padding(bottom = 8.dp)
+                    modifier = Modifier.padding(bottom = adp(8))
                 )
 
                 OutlinedTextField(
@@ -1983,7 +2011,7 @@ private fun TaskDialogPreview() {
                     onValueChange = { name = it },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(33.dp),
+                        .height(adp(33)),
                     textStyle = androidx.compose.ui.text.TextStyle(
                         fontFamily = NType82FontFamily,
                         color = PaperWhite
@@ -1995,17 +2023,17 @@ private fun TaskDialogPreview() {
                         focusedContainerColor = Color(0xFF1E1E1E),
                         unfocusedContainerColor = Color(0xFF1E1E1E)
                     ),
-                    shape = RoundedCornerShape(8.dp)
+                    shape = RoundedCornerShape(adp(8))
                 )
 
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(adp(16)))
 
                 Text(
                     text = "Activity Duration",
                     fontFamily = NType82FontFamily,
-                    fontSize = 17.sp,
+                    fontSize = asp(17),
                     color = PaperWhite,
-                    modifier = Modifier.padding(bottom = 8.dp)
+                    modifier = Modifier.padding(bottom = adp(8))
                 )
                 SliderWithIntervals(
                     value = workMinutes,
@@ -2015,14 +2043,14 @@ private fun TaskDialogPreview() {
                     intervals = listOf(0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 59)
                 )
 
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(adp(16)))
 
                 Text(
                     text = "Break",
                     fontFamily = NType82FontFamily,
-                    fontSize = 17.sp,
+                    fontSize = asp(17),
                     color = PaperWhite,
-                    modifier = Modifier.padding(bottom = 8.dp)
+                    modifier = Modifier.padding(bottom = adp(8))
                 )
                 SliderWithIntervals(
                     value = breakMinutes,
@@ -2032,14 +2060,14 @@ private fun TaskDialogPreview() {
                     intervals = listOf(0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 59)
                 )
 
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(adp(16)))
 
                 Text(
                     text = "Session Repetition",
                     fontFamily = NType82FontFamily,
-                    fontSize = 17.sp,
+                    fontSize = asp(17),
                     color = PaperWhite,
-                    modifier = Modifier.padding(bottom = 8.dp)
+                    modifier = Modifier.padding(bottom = adp(8))
                 )
                 SliderWithIntervals(
                     value = totalSets,
@@ -2049,7 +2077,7 @@ private fun TaskDialogPreview() {
                     intervals = listOf(1, 2, 3, 4, 5, 6, 7, 8, 9, 10)
                 )
 
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(adp(16)))
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -2058,14 +2086,14 @@ private fun TaskDialogPreview() {
                     Text(
                         text = "Icon",
                         fontFamily = NType82FontFamily,
-                        fontSize = 17.sp,
+                        fontSize = asp(17),
                         color = PaperWhite,
                         modifier = Modifier.weight(1f)
                     )
                     Box(
                         modifier = Modifier
-                            .size(25.dp)
-                            .clip(RoundedCornerShape(6.dp))
+                            .size(adp(25))
+                            .clip(RoundedCornerShape(adp(6)))
                             .background(Color(0xFF666666)),
                         contentAlignment = Alignment.Center
                     ) {
@@ -2073,7 +2101,7 @@ private fun TaskDialogPreview() {
                             imageVector = Icons.Filled.Add,
                             contentDescription = "Pick icon",
                             tint = PaperWhite,
-                            modifier = Modifier.size(16.dp)
+                            modifier = Modifier.size(adp(16))
                         )
                     }
                 }

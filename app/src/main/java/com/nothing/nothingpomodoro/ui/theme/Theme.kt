@@ -3,6 +3,7 @@ package com.nothing.nothingpomodoro.ui.theme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import com.nothing.nothingpomodoro.ui.layout.ProvideScreenAdaptation
 
 private val NothingColorScheme = darkColorScheme(
     primary = SignatureRed,
@@ -24,6 +25,8 @@ fun NothingPomodoroTheme(
     MaterialTheme(
         colorScheme = NothingColorScheme,
         typography = Typography,
-        content = content
+        content = {
+            ProvideScreenAdaptation(content = content)
+        }
     )
 }
