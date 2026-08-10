@@ -1,54 +1,47 @@
 package com.nothing.nothingpomodoro
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Surface
+import androidx.compose.ui.unit.Dp
+import com.nothing.nothingpomodoro.domain.dashboard.DashboardGraphEngine
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.tooling.preview.Preview
+import com.nothing.nothingpomodoro.domain.dashboard.DashboardGraphModel
 import com.nothing.nothingpomodoro.ui.layout.adp
 import com.nothing.nothingpomodoro.ui.layout.asp
-import com.nothing.nothingpomodoro.ui.preview.PREVIEW_DEVICE_1080x2392
 import com.nothing.nothingpomodoro.ui.theme.Black
 import com.nothing.nothingpomodoro.ui.theme.NType82FontFamily
-import com.nothing.nothingpomodoro.ui.theme.NothingPomodoroTheme
 import com.nothing.nothingpomodoro.ui.theme.PaperWhite
 import com.nothing.nothingpomodoro.ui.theme.SignatureRed
+import kotlin.math.roundToInt
 
 private val GraphLineColor = Color(0xFF666666)
 
-/** Max active dots you plan to show; used to size circles so the tallest stack fits the plot height. */
-private const val DOTS_PER_COLUMN = 16
+private const val GRAPH_GROW_ANIMATION_MS = 450
 
-private data class WeekDayDots(
-    val activityDots: Int,
-    val breakDots: Int
-)
-
-/** Sun → Sat: only white/red circles are drawn; counts are active dots from the baseline up. */
-private val sampleWeekData = listOf(
-    WeekDayDots(activityDots = 0, breakDots = 0),
-    WeekDayDots(activityDots = 0, breakDots = 0),
-    WeekDayDots(activityDots = 0, breakDots = 0),
-    WeekDayDots(activityDots = 3, breakDots = 2),
-    WeekDayDots(activityDots = 10, breakDots = 7),
-    WeekDayDots(activityDots = 5, breakDots = 4),
-    WeekDayDots(activityDots = 8, breakDots = 5)
-)
-
-/** Bottom dot sits on the baseline; each next dot touches the one below (centers 2×radius apart). */
+/** Bottom dot on baseline; centers spaced 2×radius (continuous LED strip). */
 private fun DrawScope.drawConnectedDotColumn(
     centerX: Float,
     activeDots: Int,
@@ -57,8 +50,7 @@ private fun DrawScope.drawConnectedDotColumn(
     chartBottom: Float
 ) {
     if (activeDots <= 0) return
-    val count = activeDots.coerceAtMost(DOTS_PER_COLUMN)
-    for (indexFromBottom in 1..count) {
+    for (indexFromBottom in 1..activeDots) {
         val y = chartBottom - dotRadius - (indexFromBottom - 1) * 2f * dotRadius
         drawCircle(color = color, radius = dotRadius, center = Offset(centerX, y))
     }
@@ -66,20 +58,30 @@ private fun DrawScope.drawConnectedDotColumn(
 
 @Composable
 private fun YAxisLabels(
+    labels: List<String>,
+    guideLineSeconds: List<Int>,
+    maxScaleSeconds: Int,
     modifier: Modifier = Modifier
 ) {
-    Column(
-        modifier = modifier,
-        verticalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceBetween
-    ) {
-        listOf("4h", "3h", "2h", "1h", "0h").forEach { label ->
+    BoxWithConstraints(modifier = modifier) {
+        val plotHeight = maxHeight
+        val labelHalfHeight = adp(7)
+        labels.forEachIndexed { index, label ->
+            val seconds = guideLineSeconds.getOrElse(index) { 0 }
+            val yFromTop = if (maxScaleSeconds > 0) {
+                plotHeight * (1f - seconds.toFloat() / maxScaleSeconds.toFloat())
+            } else {
+                plotHeight
+            }
             Text(
                 text = label,
                 color = PaperWhite,
                 fontFamily = NType82FontFamily,
                 fontSize = asp(14),
                 textAlign = TextAlign.Start,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .offset(y = yFromTop - labelHalfHeight)
             )
         }
     }
@@ -87,20 +89,22 @@ private fun YAxisLabels(
 
 @Composable
 private fun XAxisLabels(
+    dayLabels: List<String>,
+    dayColumnGap: Dp,
     modifier: Modifier = Modifier
 ) {
     Row(
         modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceEvenly
+        horizontalArrangement = Arrangement.spacedBy(dayColumnGap)
     ) {
-        listOf("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat").forEach { day ->
+        dayLabels.forEach { day ->
             Text(
                 text = day,
                 color = PaperWhite,
                 fontFamily = NType82FontFamily,
                 fontSize = asp(14),
                 textAlign = TextAlign.Center,
-                modifier = Modifier.width(adp(40))
+                modifier = Modifier.weight(1f)
             )
         }
     }
@@ -108,16 +112,32 @@ private fun XAxisLabels(
 
 @Composable
 fun DashboardGraph(
+    model: DashboardGraphModel,
+    onDayColumnClick: (weekDayIndex: Int) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val graphHeight = adp(148)
     val yAxisWidth = adp(32)
     val plotHorizontalPadding = adp(4)
-    val columnHalfGap = adp(7)
+    val dayColumnGap = adp(10)
+    val columnGap = adp(5)
     val tickLength = adp(6)
     val lineStrokeWidth = adp(2)
-    val maxDotRadiusCap = adp(8f)
+    val maxDotRadiusCap = adp(5f)
     val canvasEndPadding = adp(6)
+
+    val growProgress = remember { Animatable(0f) }
+    LaunchedEffect(model.renderSignature) {
+        growProgress.snapTo(0f)
+        growProgress.animateTo(
+            targetValue = 1f,
+            animationSpec = tween(
+                durationMillis = GRAPH_GROW_ANIMATION_MS,
+                easing = FastOutSlowInEasing
+            )
+        )
+    }
+    val progress = growProgress.value.coerceIn(0f, 1f)
 
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
@@ -129,24 +149,43 @@ fun DashboardGraph(
                     .weight(1f)
                     .height(graphHeight)
                     .padding(end = canvasEndPadding)
+                    .pointerInput(onDayColumnClick, dayColumnGap, plotHorizontalPadding) {
+                        detectTapGestures { tapOffset ->
+                            val chartLeft = plotHorizontalPadding.toPx()
+                            val chartRight = size.width - plotHorizontalPadding.toPx()
+                            val dayColumnGapPx = dayColumnGap.toPx()
+                            val plotWidth = chartRight - chartLeft
+                            val daySlotWidth = (plotWidth - dayColumnGapPx * 6f) / 7f
+                            val x = tapOffset.x
+                            for (dayIndex in 0 until 7) {
+                                val slotStart =
+                                    chartLeft + dayIndex * (daySlotWidth + dayColumnGapPx)
+                                val slotEnd = slotStart + daySlotWidth
+                                if (x in slotStart..slotEnd) {
+                                    onDayColumnClick(dayIndex)
+                                    break
+                                }
+                            }
+                        }
+                    }
             ) {
                 val chartLeft = plotHorizontalPadding.toPx()
                 val chartRight = size.width - plotHorizontalPadding.toPx()
                 val chartBottom = size.height
-                val chartTop = 0f
-                val chartHeight = chartBottom - chartTop
+                val chartHeight = chartBottom
 
-                val stackForSizing = DOTS_PER_COLUMN.coerceAtLeast(1)
-                val dotRadiusPx = (chartHeight / (2f * stackForSizing))
-                    .coerceAtMost(maxDotRadiusCap.toPx())
+                val dotRadiusPx = maxDotRadiusCap.toPx()
+                val maxScale = model.maxScaleSeconds.toFloat()
 
                 val lineStroke = lineStrokeWidth.toPx()
 
-                fun hourLineY(hour: Int): Float =
-                    chartBottom - (hour / 4f) * chartHeight
+                fun durationLineY(durationSeconds: Int): Float {
+                    if (maxScale <= 0f) return chartBottom
+                    return chartBottom - (durationSeconds / maxScale) * chartHeight
+                }
 
-                for (hour in 0..4) {
-                    val y = hourLineY(hour)
+                model.guideLineSeconds.forEach { seconds ->
+                    val y = durationLineY(seconds)
                     drawLine(
                         color = GraphLineColor,
                         start = Offset(chartLeft, y),
@@ -155,9 +194,14 @@ fun DashboardGraph(
                     )
                 }
 
-                val daySlotWidth = (chartRight - chartLeft) / 7f
+                val dayColumnGapPx = dayColumnGap.toPx()
+                val plotWidth = chartRight - chartLeft
+                val daySlotWidth = (plotWidth - dayColumnGapPx * 6f) / 7f
+                fun dayCenterX(dayIndex: Int): Float =
+                    chartLeft + dayIndex * (daySlotWidth + dayColumnGapPx) + daySlotWidth / 2f
+
                 for (day in 0 until 7) {
-                    val centerX = chartLeft + daySlotWidth * (day + 0.5f)
+                    val centerX = dayCenterX(day)
                     drawLine(
                         color = GraphLineColor,
                         start = Offset(centerX, chartBottom),
@@ -166,19 +210,46 @@ fun DashboardGraph(
                     )
                 }
 
-                val pairGapPx = columnHalfGap.toPx()
-                sampleWeekData.forEachIndexed { day, data ->
-                    val centerX = chartLeft + daySlotWidth * (day + 0.5f)
+                val maxDotsInChart = DashboardGraphEngine.proportionalDotCount(
+                    durationSeconds = model.maxScaleSeconds,
+                    maxScaleSeconds = model.maxScaleSeconds,
+                    chartHeightPx = chartHeight,
+                    dotRadiusPx = dotRadiusPx
+                ).coerceAtLeast(1)
+
+                val pairGapPx = columnGap.toPx()
+                model.dayColumns.forEachIndexed { day, column ->
+                    val activityTarget = DashboardGraphEngine.proportionalDotCount(
+                        durationSeconds = column.activitySeconds,
+                        maxScaleSeconds = model.maxScaleSeconds,
+                        chartHeightPx = chartHeight,
+                        dotRadiusPx = dotRadiusPx
+                    )
+                    val breakTarget = DashboardGraphEngine.proportionalDotCount(
+                        durationSeconds = column.breakSeconds,
+                        maxScaleSeconds = model.maxScaleSeconds,
+                        chartHeightPx = chartHeight,
+                        dotRadiusPx = dotRadiusPx
+                    )
+                    val activityDots = (activityTarget * progress)
+                        .roundToInt()
+                        .coerceAtMost(maxDotsInChart)
+                    val breakDots = (breakTarget * progress)
+                        .roundToInt()
+                        .coerceAtMost(maxDotsInChart)
+                    val centerX = dayCenterX(day)
+                    // Centers sit one radius + half the gap apart so columns do not overlap.
+                    val columnOffset = dotRadiusPx + pairGapPx / 2f
                     drawConnectedDotColumn(
-                        centerX = centerX - pairGapPx,
-                        activeDots = data.activityDots,
+                        centerX = centerX - columnOffset,
+                        activeDots = activityDots,
                         color = PaperWhite,
                         dotRadius = dotRadiusPx,
                         chartBottom = chartBottom
                     )
                     drawConnectedDotColumn(
-                        centerX = centerX + pairGapPx,
-                        activeDots = data.breakDots,
+                        centerX = centerX + columnOffset,
+                        activeDots = breakDots,
                         color = SignatureRed,
                         dotRadius = dotRadiusPx,
                         chartBottom = chartBottom
@@ -187,6 +258,9 @@ fun DashboardGraph(
             }
 
             YAxisLabels(
+                labels = model.yAxisLabels,
+                guideLineSeconds = model.guideLineSeconds,
+                maxScaleSeconds = model.maxScaleSeconds,
                 modifier = Modifier
                     .width(yAxisWidth)
                     .height(graphHeight)
@@ -194,30 +268,15 @@ fun DashboardGraph(
         }
 
         XAxisLabels(
+            dayLabels = model.xAxisDayLabels,
+            dayColumnGap = dayColumnGap,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(end = yAxisWidth + adp(6), top = adp(10))
+                .padding(
+                    start = plotHorizontalPadding,
+                    end = yAxisWidth + canvasEndPadding,
+                    top = adp(10)
+                )
         )
-    }
-}
-
-@Preview(
-    name = "Dashboard Graph (1080×2392 width)",
-    showBackground = true,
-    backgroundColor = 0xFF000000,
-    device = PREVIEW_DEVICE_1080x2392
-)
-@Composable
-private fun DashboardGraphPreview() {
-    NothingPomodoroTheme {
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(Black)
-                .padding(horizontal = adp(16), vertical = adp(16)),
-            color = Black
-        ) {
-            DashboardGraph()
-        }
     }
 }

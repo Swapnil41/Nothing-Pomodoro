@@ -129,7 +129,11 @@ fun NothingPomodoroApp(
                     )
                 }
                 smoothComposable(Routes.DASHBOARD) {
-                    DashboardScreen(onBack = { navController.popBackStack() })
+                    DashboardScreen(
+                        onBack = { navController.popBackStack() },
+                        frontPageViewModel = frontPageViewModel,
+                        imageLoader = imageLoader
+                    )
                 }
                 smoothComposable(Routes.SETTINGS) {
                     SettingsScreen(

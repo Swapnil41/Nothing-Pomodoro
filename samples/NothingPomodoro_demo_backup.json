@@ -1,0 +1,115 @@
+{
+  "backupVersion": 1,
+  "appVersion": "1.0",
+  "createdAt": "2026-08-08T14:00:00Z",
+  "tasks": [
+    {
+      "id": "a1111111-1111-4111-8111-111111111111",
+      "name": "Study",
+      "iconSvg": null,
+      "workDuration": 1800,
+      "breakDuration": 300,
+      "totalSets": 4,
+      "currentSet": 2,
+      "totalSecondsCompleted": 7200
+    },
+    {
+      "id": "b2222222-2222-4222-8222-222222222222",
+      "name": "Work",
+      "iconSvg": null,
+      "workDuration": 1500,
+      "breakDuration": 300,
+      "totalSets": 2,
+      "currentSet": 1,
+      "totalSecondsCompleted": 5400
+    },
+    {
+      "id": "c3333333-3333-4333-8333-333333333333",
+      "name": "Design",
+      "iconSvg": null,
+      "workDuration": 3000,
+      "breakDuration": 600,
+      "totalSets": 3,
+      "currentSet": 1,
+      "totalSecondsCompleted": 4500
+    }
+  ],
+  "statistics": {
+    "totalFocusMinutes": 612,
+    "totalSessions": 42
+  },
+  "sessions": [
+    {"date": "2026-07-26T10:00:00", "taskId": "a1111111-1111-4111-8111-111111111111", "workSeconds": 1800, "breakSeconds": 0},
+    {"date": "2026-07-26T10:35:00", "taskId": "a1111111-1111-4111-8111-111111111111", "workSeconds": 0, "breakSeconds": 300},
+    {"date": "2026-07-26T15:00:00", "taskId": "a1111111-1111-4111-8111-111111111111", "workSeconds": 900, "breakSeconds": 0},
+
+    {"date": "2026-07-27T09:00:00", "taskId": "b2222222-2222-4222-8222-222222222222", "workSeconds": 1500, "breakSeconds": 0},
+    {"date": "2026-07-27T09:30:00", "taskId": "b2222222-2222-4222-8222-222222222222", "workSeconds": 0, "breakSeconds": 300},
+    {"date": "2026-07-27T14:00:00", "taskId": "b2222222-2222-4222-8222-222222222222", "workSeconds": 600, "breakSeconds": 0},
+
+    {"date": "2026-07-28T11:00:00", "taskId": "c3333333-3333-4333-8333-333333333333", "workSeconds": 3000, "breakSeconds": 0},
+    {"date": "2026-07-28T11:55:00", "taskId": "c3333333-3333-4333-8333-333333333333", "workSeconds": 0, "breakSeconds": 600},
+
+    {"date": "2026-07-29T08:30:00", "taskId": "a1111111-1111-4111-8111-111111111111", "workSeconds": 1800, "breakSeconds": 0},
+    {"date": "2026-07-29T19:00:00", "taskId": "a1111111-1111-4111-8111-111111111111", "workSeconds": 1200, "breakSeconds": 0},
+
+    {"date": "2026-07-30T10:00:00", "taskId": "b2222222-2222-4222-8222-222222222222", "workSeconds": 1500, "breakSeconds": 0},
+    {"date": "2026-07-30T10:30:00", "taskId": "c3333333-3333-4333-8333-333333333333", "workSeconds": 1500, "breakSeconds": 0},
+    {"date": "2026-07-30T11:15:00", "taskId": "c3333333-3333-4333-8333-333333333333", "workSeconds": 0, "breakSeconds": 300},
+
+    {"date": "2026-07-31T16:00:00", "taskId": "a1111111-1111-4111-8111-111111111111", "workSeconds": 600, "breakSeconds": 0},
+    {"date": "2026-07-31T16:15:00", "taskId": "a1111111-1111-4111-8111-111111111111", "workSeconds": 0, "breakSeconds": 300},
+
+    {"date": "2026-08-01T09:00:00", "taskId": "b2222222-2222-4222-8222-222222222222", "workSeconds": 2400, "breakSeconds": 0},
+    {"date": "2026-08-01T09:45:00", "taskId": "b2222222-2222-4222-8222-222222222222", "workSeconds": 0, "breakSeconds": 600},
+
+    {"date": "2026-08-02T10:00:00", "taskId": "a1111111-1111-4111-8111-111111111111", "workSeconds": 1800, "breakSeconds": 0},
+    {"date": "2026-08-02T10:35:00", "taskId": "a1111111-1111-4111-8111-111111111111", "workSeconds": 0, "breakSeconds": 300},
+    {"date": "2026-08-02T14:00:00", "taskId": "a1111111-1111-4111-8111-111111111111", "workSeconds": 1800, "breakSeconds": 0},
+
+    {"date": "2026-08-03T08:00:00", "taskId": "b2222222-2222-4222-8222-222222222222", "workSeconds": 1500, "breakSeconds": 0},
+    {"date": "2026-08-03T08:30:00", "taskId": "b2222222-2222-4222-8222-222222222222", "workSeconds": 0, "breakSeconds": 300},
+    {"date": "2026-08-03T13:00:00", "taskId": "b2222222-2222-4222-8222-222222222222", "workSeconds": 900, "breakSeconds": 0},
+
+    {"date": "2026-08-04T11:00:00", "taskId": "c3333333-3333-4333-8333-333333333333", "workSeconds": 3000, "breakSeconds": 0},
+    {"date": "2026-08-04T12:00:00", "taskId": "c3333333-3333-4333-8333-333333333333", "workSeconds": 0, "breakSeconds": 600},
+
+    {"date": "2026-08-05T09:00:00", "taskId": "a1111111-1111-4111-8111-111111111111", "workSeconds": 1800, "breakSeconds": 0},
+    {"date": "2026-08-05T09:35:00", "taskId": "a1111111-1111-4111-8111-111111111111", "workSeconds": 0, "breakSeconds": 300},
+    {"date": "2026-08-05T15:00:00", "taskId": "a1111111-1111-4111-8111-111111111111", "workSeconds": 3600, "breakSeconds": 0},
+    {"date": "2026-08-05T16:05:00", "taskId": "a1111111-1111-4111-8111-111111111111", "workSeconds": 0, "breakSeconds": 600},
+
+    {"date": "2026-08-06T10:30:00", "taskId": "b2222222-2222-4222-8222-222222222222", "workSeconds": 1200, "breakSeconds": 0},
+    {"date": "2026-08-06T18:00:00", "taskId": "c3333333-3333-4333-8333-333333333333", "workSeconds": 900, "breakSeconds": 0},
+
+    {"date": "2026-08-07T09:00:00", "taskId": "a1111111-1111-4111-8111-111111111111", "workSeconds": 2700, "breakSeconds": 0},
+    {"date": "2026-08-07T09:50:00", "taskId": "a1111111-1111-4111-8111-111111111111", "workSeconds": 0, "breakSeconds": 900},
+    {"date": "2026-08-07T14:00:00", "taskId": "a1111111-1111-4111-8111-111111111111", "workSeconds": 1800, "breakSeconds": 0},
+
+    {"date": "2026-08-08T08:00:00", "taskId": "a1111111-1111-4111-8111-111111111111", "workSeconds": 1800, "breakSeconds": 0},
+    {"date": "2026-08-08T08:35:00", "taskId": "a1111111-1111-4111-8111-111111111111", "workSeconds": 0, "breakSeconds": 300},
+    {"date": "2026-08-08T11:00:00", "taskId": "b2222222-2222-4222-8222-222222222222", "workSeconds": 1500, "breakSeconds": 0},
+    {"date": "2026-08-08T11:30:00", "taskId": "c3333333-3333-4333-8333-333333333333", "workSeconds": 1200, "breakSeconds": 0},
+    {"date": "2026-08-08T12:00:00", "taskId": "c3333333-3333-4333-8333-333333333333", "workSeconds": 0, "breakSeconds": 300},
+    {"date": "2026-08-08T17:00:00", "taskId": "a1111111-1111-4111-8111-111111111111", "workSeconds": 900, "breakSeconds": 0},
+
+    {"date": "2026-08-09T20:00:00", "taskId": "a1111111-1111-4111-8111-111111111111", "workSeconds": 600, "breakSeconds": 0},
+    {"date": "2026-08-10T07:30:00", "taskId": "b2222222-2222-4222-8222-222222222222", "workSeconds": 1500, "breakSeconds": 0}
+  ],
+  "settings": {
+    "autoStartSession": false,
+    "skipBreak": false,
+    "alwaysOnDisplay": false,
+    "keepScreenAwake": true,
+    "timerTicking": false,
+    "beepSound": true,
+    "timerEndReminder": true,
+    "hapticFeedback": true,
+    "backgroundMusic": false
+  },
+  "workspace": {
+    "selectedTaskId": "a1111111-1111-4111-8111-111111111111",
+    "currentMode": "ACTIVITY",
+    "currentSet": 2
+  }
+}
