@@ -1,5 +1,6 @@
 ﻿package com.nothing.nothingpomodoro
 
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,39 +12,103 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.MenuBook
-import androidx.compose.material.icons.outlined.Palette
-import androidx.compose.material.icons.outlined.WorkOutline
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import java.time.LocalDate
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.nothing.nothingpomodoro.domain.dashboard.DashboardGraphEngine
+import com.nothing.nothingpomodoro.data.repository.SessionRepository
+import com.nothing.nothingpomodoro.ui.viewmodel.DashboardTaskSummary
+import com.nothing.nothingpomodoro.ui.viewmodel.DashboardUiState
+import com.nothing.nothingpomodoro.ui.viewmodel.DashboardViewModel
+import androidx.activity.compose.LocalActivity
+import androidx.activity.ComponentActivity
+import coil.ImageLoader
+import com.nothing.nothingpomodoro.ui.components.TaskSvgIcon
+import com.nothing.nothingpomodoro.viewmodel.FrontPageViewModel
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.tooling.preview.Preview
+import com.nothing.nothingpomodoro.ui.interaction.smoothClick
 import com.nothing.nothingpomodoro.ui.layout.adp
 import com.nothing.nothingpomodoro.ui.layout.asp
-import com.nothing.nothingpomodoro.ui.preview.PREVIEW_DEVICE_1080x2392
-import com.nothing.nothingpomodoro.ui.preview.PREVIEW_WIDTH_DP
 import com.nothing.nothingpomodoro.ui.theme.Black
 import com.nothing.nothingpomodoro.ui.theme.DarkGrey
 import com.nothing.nothingpomodoro.ui.theme.DotMatrixFontFamily
 import com.nothing.nothingpomodoro.ui.theme.NType82FontFamily
-import com.nothing.nothingpomodoro.ui.theme.NothingPomodoroTheme
 import com.nothing.nothingpomodoro.ui.theme.PaperWhite
 
+@Suppress("UnusedParameter")
 @Composable
-fun DashboardScreen(onBack: () -> Unit) {
-    Scaffold(containerColor = Black) { padding ->
+fun DashboardScreen(
+    onBack: () -> Unit,
+    frontPageViewModel: FrontPageViewModel,
+    imageLoader: ImageLoader?,
+    viewModel: DashboardViewModel = viewModel(
+        viewModelStoreOwner = LocalActivity.current as ComponentActivity
+    )
+) {
+    val sessions by viewModel.sessions.collectAsStateWithLifecycle()
+    val frontState by frontPageViewModel.uiState.collectAsStateWithLifecycle()
+
+    var selectedDay by remember { mutableStateOf(LocalDate.now()) }
+
+    val graphModel = remember(sessions, selectedDay) {
+        DashboardGraphEngine.build(
+            viewModel.weekDurationsForSessions(sessions, selectedDay)
+        )
+    }
+    val uiState = viewModel.computeUiState(
+        tasks = frontState.tasks,
+        sessions = sessions,
+        graphModel = graphModel,
+        selectedDay = selectedDay
+    )
+    DashboardScreenContent(
+        uiState = uiState,
+        imageLoader = imageLoader,
+        onPreviousDay = { selectedDay = selectedDay.minusDays(1) },
+        onNextDay = {
+            val today = LocalDate.now()
+            if (selectedDay.isBefore(today)) {
+                selectedDay = selectedDay.plusDays(1)
+            }
+        },
+        onJumpToToday = { selectedDay = LocalDate.now() },
+        onGraphDaySelected = { weekDayIndex ->
+            val weekStart = SessionRepository.sundayStartOfWeek(selectedDay)
+            val tapped = weekStart.plusDays(weekDayIndex.toLong())
+            val today = LocalDate.now()
+            selectedDay = if (tapped.isAfter(today)) today else tapped
+        }
+    )
+}
+
+@Composable
+fun DashboardScreenContent(
+    uiState: DashboardUiState,
+    imageLoader: ImageLoader? = null,
+    onPreviousDay: () -> Unit = {},
+    onNextDay: () -> Unit = {},
+    onJumpToToday: () -> Unit = {},
+    onGraphDaySelected: (weekDayIndex: Int) -> Unit = {},
+    modifier: Modifier = Modifier
+) {
+    val graphModel = uiState.graphModel
+    Scaffold(containerColor = Black, modifier = modifier) { padding ->
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -55,7 +120,7 @@ fun DashboardScreen(onBack: () -> Unit) {
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
                     // Matches FrontPageScreen bottom task section (~line 607)
-                    .padding(start = adp(40), end = adp(40))
+                    .padding(start = adp(35), end = adp(35))
                     .padding(top = adp(118)),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
@@ -74,7 +139,7 @@ fun DashboardScreen(onBack: () -> Unit) {
                 Spacer(modifier = Modifier.height(adp(30)))
 
                 Text(
-                    text = "06 Hrs, 15 Mins",
+                    text = uiState.selectedDayActivityLabel,
                     fontFamily = NType82FontFamily,
                     fontSize = asp(35),
                     color = PaperWhite,
@@ -85,74 +150,104 @@ fun DashboardScreen(onBack: () -> Unit) {
                 Spacer(modifier = Modifier.height(adp(28)))
 
                 Text(
-                    text = "Today",
+                    text = uiState.selectedDayHeading,
                     fontFamily = NType82FontFamily,
-                    fontSize = asp(25),
+                    fontSize = asp(20),
                     color = PaperWhite,
-                    textAlign = TextAlign.Center
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.jumpToTodayOnDoubleTap(onJumpToToday)
                 )
 
                 Spacer(modifier = Modifier.height(adp(36)))
 
-                DashboardGraph()
+                DashboardGraph(
+                    model = graphModel,
+                    onDayColumnClick = onGraphDaySelected
+                )
 
                 Spacer(modifier = Modifier.height(adp(28)))
 
-                DateNavigation()
+                DateNavigation(
+                    dateLabel = uiState.dateLabel,
+                    onPrevious = onPreviousDay,
+                    onNext = onNextDay,
+                    onJumpToToday = onJumpToToday
+                )
 
                 Spacer(modifier = Modifier.height(adp(17)))
 
-                TaskSummaryCards()
+                TaskSummaryCards(summaries = uiState.taskSummaries, imageLoader = imageLoader)
             }
         }
     }
 }
 
 @Composable
-fun DateNavigation() {
+fun DateNavigation(
+    dateLabel: String,
+    onPrevious: () -> Unit = {},
+    onNext: () -> Unit = {},
+    onJumpToToday: () -> Unit = {}
+) {
+    val chevronSlotWidth = adp(72)
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(
-            text = "<",
-            color = PaperWhite,
-            fontFamily = NType82FontFamily,
-            fontSize = asp(28),
-            modifier = Modifier.padding(horizontal = adp(20))
-        )
+        Box(
+            modifier = Modifier
+                .width(chevronSlotWidth)
+                .smoothClick(onClick = onPrevious),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = "<",
+                color = PaperWhite,
+                fontFamily = NType82FontFamily,
+                fontSize = asp(28)
+            )
+        }
 
         Text(
-            text = "Sat 11 Jul",
+            text = dateLabel,
             color = PaperWhite,
             fontFamily = NType82FontFamily,
-            fontSize = asp(25),
-            textAlign = TextAlign.Center
+            fontSize = asp(20),
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .weight(1f)
+                .jumpToTodayOnDoubleTap(onJumpToToday)
         )
 
-        Text(
-            text = ">",
-            color = PaperWhite,
-            fontFamily = NType82FontFamily,
-            fontSize = asp(28),
-            modifier = Modifier.padding(horizontal = adp(20))
-        )
+        Box(
+            modifier = Modifier
+                .width(chevronSlotWidth)
+                .smoothClick(onClick = onNext),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = ">",
+                color = PaperWhite,
+                fontFamily = NType82FontFamily,
+                fontSize = asp(28)
+            )
+        }
     }
 }
 
 @Composable
-fun TaskSummaryCards() {
-    val sampleTasks = listOf(
-        TaskSummary(Icons.Outlined.MenuBook, "Study", "1 Hour, 15 mins", "40 mins"),
-        TaskSummary(Icons.Outlined.WorkOutline, "Work", "50 mins", "25 mins"),
-        TaskSummary(Icons.Outlined.Palette, "Design", "50 mins", "25 mins")
-    )
+fun TaskSummaryCards(
+    summaries: List<DashboardTaskSummary>,
+    imageLoader: ImageLoader? = null
+) {
+    if (summaries.isEmpty()) return
 
     Column(modifier = Modifier.fillMaxWidth()) {
-        sampleTasks.forEachIndexed { index, task ->
+        summaries.forEachIndexed { index, summary ->
             val isFirst = index == 0
-            val isLast = index == sampleTasks.lastIndex
+            val isLast = index == summaries.lastIndex
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -167,7 +262,7 @@ fun TaskSummaryCards() {
                     .background(DarkGrey)
                     .padding(horizontal = adp(16))
             ) {
-                TaskSummaryRow(task)
+                TaskSummaryRow(summary = summary, imageLoader = imageLoader)
             }
             if (!isLast) {
                 Spacer(modifier = Modifier.height(adp(3)))
@@ -176,15 +271,11 @@ fun TaskSummaryCards() {
     }
 }
 
-data class TaskSummary(
-    val icon: ImageVector,
-    val name: String,
-    val activityTime: String,
-    val breakTime: String
-)
-
 @Composable
-fun TaskSummaryRow(task: TaskSummary) {
+fun TaskSummaryRow(
+    summary: DashboardTaskSummary,
+    imageLoader: ImageLoader? = null
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -196,16 +287,20 @@ fun TaskSummaryRow(task: TaskSummary) {
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.weight(1f)
         ) {
-            Icon(
-                imageVector = task.icon,
-                contentDescription = task.name,
-                tint = PaperWhite,
+            Box(
                 modifier = Modifier
                     .size(adp(30))
-                    .padding(start = adp(3))
-            )
+                    .padding(start = adp(3)),
+                contentAlignment = Alignment.Center
+            ) {
+                TaskSvgIcon(
+                    svgData = summary.iconSvg,
+                    size = adp(30),
+                    imageLoader = imageLoader
+                )
+            }
             Text(
-                text = task.name,
+                text = summary.name,
                 fontFamily = NType82FontFamily,
                 fontSize = asp(20),
                 color = PaperWhite,
@@ -221,7 +316,7 @@ fun TaskSummaryRow(task: TaskSummary) {
             modifier = Modifier.padding(start = adp(8))
         ) {
             Text(
-                text = "Activity : ${task.activityTime}",
+                text = "Activity : ${summary.activityTime}",
                 fontFamily = NType82FontFamily,
                 fontSize = asp(14),
                 color = PaperWhite,
@@ -229,7 +324,7 @@ fun TaskSummaryRow(task: TaskSummary) {
                 maxLines = 1
             )
             Text(
-                text = "Total Break : ${task.breakTime}",
+                text = "Total Break : ${summary.breakTime}",
                 fontFamily = NType82FontFamily,
                 fontSize = asp(14),
                 color = PaperWhite,
@@ -240,60 +335,7 @@ fun TaskSummaryRow(task: TaskSummary) {
     }
 }
 
-@Preview(
-    name = "Dashboard Screen (1080×2392)",
-    showBackground = true,
-    backgroundColor = 0xFF000000,
-    device = PREVIEW_DEVICE_1080x2392,
-    showSystemUi = true
-)
-@Composable
-private fun DashboardScreenPreview() {
-    NothingPomodoroTheme {
-        Surface(modifier = Modifier.fillMaxSize(), color = Black) {
-            DashboardScreen(onBack = {})
-        }
+private fun Modifier.jumpToTodayOnDoubleTap(onJumpToToday: () -> Unit): Modifier =
+    pointerInput(onJumpToToday) {
+        detectTapGestures(onDoubleTap = { onJumpToToday() })
     }
-}
-
-@Preview(
-    name = "Task summary list (1080×2392 width)",
-    showBackground = true,
-    backgroundColor = 0xFF000000,
-    device = PREVIEW_DEVICE_1080x2392
-)
-@Composable
-private fun TaskSummaryCardsPreview() {
-    NothingPomodoroTheme {
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(Black)
-                .padding(start = adp(40), end = adp(40)),
-            color = Black
-        ) {
-            TaskSummaryCards()
-        }
-    }
-}
-
-@Preview(
-    name = "Date Navigation (1080×2392 width)",
-    showBackground = true,
-    backgroundColor = 0xFF000000,
-    widthDp = PREVIEW_WIDTH_DP
-)
-@Composable
-private fun DateNavigationPreview() {
-    NothingPomodoroTheme {
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(Black)
-                .padding(horizontal = adp(40)),
-            color = Black
-        ) {
-            DateNavigation()
-        }
-    }
-}

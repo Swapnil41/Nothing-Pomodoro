@@ -10,6 +10,10 @@ import android.os.Build
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.nothing.nothingpomodoro.data.WorkspaceDataStore
+import com.nothing.nothingpomodoro.data.WorkspaceSnapshot
+import com.nothing.nothingpomodoro.data.repository.SessionRepository
+import com.nothing.nothingpomodoro.model.SessionRecord
 import com.nothing.nothingpomodoro.model.Task
 import com.nothing.nothingpomodoro.model.TimerMode
 import java.util.UUID
@@ -19,9 +23,15 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 private const val TAG = "NothingPomodoro"
+/** Sessions for rest time when no task is selected (not shown in the task list). */
+private const val REST_SESSION_TASK_ID = "__rest__"
 
 data class FrontPageUiState(
     val tasks: List<Task> = emptyList(),
@@ -68,10 +78,19 @@ data class FrontPageUiState(
 
 class FrontPageViewModel(private val context: Context) : ViewModel() {
 
+    private val sessionRepository = SessionRepository(context)
+    private val workspaceDataStore = WorkspaceDataStore(context)
+
     private val _uiState = MutableStateFlow(FrontPageUiState())
     val uiState: StateFlow<FrontPageUiState> = _uiState.asStateFlow()
 
-    private val _sessions = MutableStateFlow<List<com.nothing.nothingpomodoro.model.SessionRecord>>(emptyList())
+    val sessions: StateFlow<List<SessionRecord>> =
+        sessionRepository.observeAllSessions()
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.Eagerly,
+                initialValue = emptyList()
+            )
 
     var autoStartSession: Boolean = false
         private set
@@ -133,9 +152,9 @@ class FrontPageViewModel(private val context: Context) : ViewModel() {
             tasks = _uiState.value.tasks,
             statistics = com.nothing.nothingpomodoro.model.BackupStatistics(
                 totalFocusMinutes = 0, // TODO: Calculate from sessions
-                totalSessions = _sessions.value.size
+                totalSessions = sessions.value.size
             ),
-            sessions = _sessions.value,
+            sessions = sessions.value,
             settings = com.nothing.nothingpomodoro.model.BackupSettings(
                 autoStartSession = autoStartSession,
                 skipBreak = skipBreak,
@@ -160,7 +179,9 @@ class FrontPageViewModel(private val context: Context) : ViewModel() {
         releaseBackgroundMediaPlayer()
         
         // Restore sessions (session history)
-        _sessions.value = data.sessions
+        viewModelScope.launch(Dispatchers.IO) {
+            sessionRepository.replaceAllSessions(data.sessions)
+        }
         
         // Restore workspace
         val selectedTask = data.tasks.find { it.id == data.workspace.selectedTaskId }
@@ -196,6 +217,52 @@ class FrontPageViewModel(private val context: Context) : ViewModel() {
         startReminderSecondsPlayed = mutableSetOf()
         isInStartReminderPeriod = false
         isInEndReminderPeriod = false
+        persistWorkspace()
+    }
+
+    private fun defaultTasks(): List<Task> {
+        val study = Task(
+            id = UUID.randomUUID().toString(),
+            name = "Study",
+            iconSvg = null,
+            workDuration = 30 * 60,
+            breakDuration = 5 * 60,
+            totalSets = 4
+        )
+        val work = Task(
+            id = UUID.randomUUID().toString(),
+            name = "Work",
+            iconSvg = null,
+            workDuration = 25 * 60,
+            breakDuration = 5 * 60,
+            totalSets = 2
+        )
+        return listOf(study, work)
+    }
+
+    private fun persistWorkspace() {
+        val state = _uiState.value
+        viewModelScope.launch(Dispatchers.IO) {
+            workspaceDataStore.saveSnapshot(
+                WorkspaceSnapshot(tasks = state.tasks, selectedTaskId = state.selectedTaskId)
+            )
+        }
+    }
+
+    private fun applyLoadedWorkspace(tasks: List<Task>, selectedTaskId: String?) {
+        val selected = tasks.find { it.id == selectedTaskId } ?: tasks.firstOrNull()
+        if (selected != null) {
+            timeLeftSeconds = selected.workDuration
+            initialDuration = selected.workDuration
+        }
+        _uiState.update {
+            it.copy(
+                tasks = tasks,
+                selectedTaskId = selected?.id,
+                timerMinutes = (selected?.workDuration ?: 30 * 60) / 60,
+                timerSeconds = (selected?.workDuration ?: 30 * 60) % 60
+            )
+        }
     }
 
     private var timeLeftSeconds: Int = 30 * 60
@@ -394,31 +461,21 @@ class FrontPageViewModel(private val context: Context) : ViewModel() {
         
         // Preload the ticking sound
         tickingSoundId = tickingSoundPool?.load(context, com.nothing.nothingpomodoro.R.raw.timer_ticking, 1) ?: 0
-        
-        val study = Task(
-            id = UUID.randomUUID().toString(),
-            name = "Study",
-            iconSvg = null,
-            workDuration = 30 * 60,
-            breakDuration = 5 * 60,
-            totalSets = 4
-        )
-        val work = Task(
-            id = UUID.randomUUID().toString(),
-            name = "Work",
-            iconSvg = null,
-            workDuration = 25 * 60,
-            breakDuration = 5 * 60,
-            totalSets = 2
-        )
-        timeLeftSeconds = study.workDuration
-        _uiState.update {
-            it.copy(
-                tasks = listOf(study, work),
-                selectedTaskId = study.id,
-                timerMinutes = study.workDuration / 60,
-                timerSeconds = study.workDuration % 60
-            )
+
+        val defaults = defaultTasks()
+        applyLoadedWorkspace(defaults, defaults.first().id)
+
+        viewModelScope.launch {
+            val snapshot = withContext(Dispatchers.IO) { workspaceDataStore.loadSnapshot() }
+            if (snapshot != null) {
+                applyLoadedWorkspace(snapshot.tasks, snapshot.selectedTaskId)
+            } else {
+                withContext(Dispatchers.IO) {
+                    workspaceDataStore.saveSnapshot(
+                        WorkspaceSnapshot(tasks = defaults, selectedTaskId = defaults.first().id)
+                    )
+                }
+            }
         }
     }
 
@@ -706,6 +763,7 @@ class FrontPageViewModel(private val context: Context) : ViewModel() {
             _uiState.update { it.copy(tasks = it.tasks + newTask) }
         }
         dismissTaskDialog()
+        persistWorkspace()
     }
 
     fun deleteTask(taskId: String) {
@@ -763,6 +821,7 @@ class FrontPageViewModel(private val context: Context) : ViewModel() {
         }
 
         dismissTaskDialog()
+        persistWorkspace()
     }
 
     private fun startCountdown(isResume: Boolean = false) {
@@ -935,40 +994,57 @@ class FrontPageViewModel(private val context: Context) : ViewModel() {
 
     private fun saveProgress(reason: String) {
         val state = _uiState.value
-        val task = state.selectedTask ?: return
         val fullDuration = when (state.currentMode) {
-            TimerMode.ACTIVITY -> task.workDuration
-            TimerMode.SHORT_BREAK -> task.breakDuration
+            TimerMode.ACTIVITY -> state.selectedTask?.workDuration ?: return
+            TimerMode.SHORT_BREAK -> state.selectedTask?.breakDuration ?: return
             TimerMode.REST -> state.restMinutes * 60 + state.restSeconds
         }
         val completed = when (reason) {
             "completed" -> fullDuration
             else -> (fullDuration - timeLeftSeconds).coerceAtLeast(0)
         }
+        if (completed <= 0) return
 
-        val updated = task.copy(totalSecondsCompleted = task.totalSecondsCompleted + completed)
-        updateTask(updated)
+        when (state.currentMode) {
+            TimerMode.ACTIVITY -> {
+                val task = state.selectedTask ?: return
+                updateTask(task.copy(totalSecondsCompleted = task.totalSecondsCompleted + completed))
+                persistSession(task.id, completed, 0)
+                Log.d(TAG, "reason=$reason mode=ACTIVITY task=${task.name} completedSeconds=$completed")
+            }
+            TimerMode.SHORT_BREAK -> {
+                val task = state.selectedTask ?: return
+                persistSession(task.id, 0, completed)
+                Log.d(TAG, "reason=$reason mode=SHORT_BREAK task=${task.name} completedSeconds=$completed")
+            }
+            TimerMode.REST -> {
+                val taskId = state.selectedTaskId ?: REST_SESSION_TASK_ID
+                persistSession(taskId, 0, completed)
+                val label = state.selectedTask?.name ?: "Rest"
+                Log.d(TAG, "reason=$reason mode=REST task=$label completedSeconds=$completed")
+            }
+        }
+    }
 
-        val session = com.nothing.nothingpomodoro.model.SessionRecord(
+    private fun persistSession(taskId: String, workSeconds: Int, breakSeconds: Int) {
+        if (workSeconds == 0 && breakSeconds == 0) return
+        val session = SessionRecord(
             date = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", java.util.Locale.US)
                 .format(java.util.Date()),
-            taskId = task.id,
-            workSeconds = if (state.currentMode == TimerMode.ACTIVITY) completed else 0,
-            breakSeconds = if (state.currentMode == TimerMode.SHORT_BREAK) completed else 0
+            taskId = taskId,
+            workSeconds = workSeconds,
+            breakSeconds = breakSeconds
         )
-        _sessions.update { it + session }
-
-        Log.d(
-            TAG,
-            "reason=$reason mode=${state.currentMode} task=${task.name} " +
-                "completedSeconds=$completed totalSaved=${updated.totalSecondsCompleted}"
-        )
+        viewModelScope.launch(Dispatchers.IO) {
+            sessionRepository.insertSession(session)
+        }
     }
 
     private fun updateTask(task: Task) {
         _uiState.update { state ->
             state.copy(tasks = state.tasks.map { if (it.id == task.id) task else it })
         }
+        persistWorkspace()
     }
 
     fun resetAfterCompletion() {
