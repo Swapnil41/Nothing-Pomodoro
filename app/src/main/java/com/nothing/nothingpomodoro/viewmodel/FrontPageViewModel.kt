@@ -16,6 +16,8 @@ import com.nothing.nothingpomodoro.data.repository.SessionRepository
 import com.nothing.nothingpomodoro.model.SessionRecord
 import com.nothing.nothingpomodoro.model.Task
 import com.nothing.nothingpomodoro.model.TimerMode
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 import java.util.UUID
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -221,13 +223,15 @@ class FrontPageViewModel(private val context: Context) : ViewModel() {
     }
 
     private fun defaultTasks(): List<Task> {
+        val addedToday = LocalDate.now().format(DateTimeFormatter.ISO_LOCAL_DATE)
         val study = Task(
             id = UUID.randomUUID().toString(),
             name = "Study",
             iconSvg = null,
             workDuration = 30 * 60,
             breakDuration = 5 * 60,
-            totalSets = 4
+            totalSets = 4,
+            addedOnDayKey = addedToday
         )
         val work = Task(
             id = UUID.randomUUID().toString(),
@@ -235,7 +239,8 @@ class FrontPageViewModel(private val context: Context) : ViewModel() {
             iconSvg = null,
             workDuration = 25 * 60,
             breakDuration = 5 * 60,
-            totalSets = 2
+            totalSets = 2,
+            addedOnDayKey = addedToday
         )
         return listOf(study, work)
     }
@@ -758,7 +763,8 @@ class FrontPageViewModel(private val context: Context) : ViewModel() {
                 iconSvg = iconSvg,
                 workDuration = workDuration,
                 breakDuration = breakDuration,
-                totalSets = sets
+                totalSets = sets,
+                addedOnDayKey = LocalDate.now().format(DateTimeFormatter.ISO_LOCAL_DATE)
             )
             _uiState.update { it.copy(tasks = it.tasks + newTask) }
         }

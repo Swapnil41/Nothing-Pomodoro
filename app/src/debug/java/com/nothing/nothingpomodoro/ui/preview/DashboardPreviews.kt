@@ -14,11 +14,14 @@ import com.nothing.nothingpomodoro.DateNavigation
 import com.nothing.nothingpomodoro.TaskSummaryCards
 import com.nothing.nothingpomodoro.domain.dashboard.DashboardGraphEngine
 import com.nothing.nothingpomodoro.domain.dashboard.WeekDayDurations
+import com.nothing.nothingpomodoro.ui.dashboard.DashboardDaySnapshot
+import com.nothing.nothingpomodoro.ui.dashboard.weekStartFor
 import com.nothing.nothingpomodoro.ui.layout.adp
 import com.nothing.nothingpomodoro.ui.viewmodel.DashboardTaskSummary
 import com.nothing.nothingpomodoro.ui.viewmodel.DashboardUiState
 import com.nothing.nothingpomodoro.ui.theme.Black
 import com.nothing.nothingpomodoro.ui.theme.NothingPomodoroTheme
+import java.time.LocalDate
 
 /** Sample data for Android Studio previews only — not included in release APK logic. */
 private val previewDashboardGraphModel = DashboardGraphEngine.build(
@@ -45,6 +48,16 @@ private val previewDashboardUiState = DashboardUiState(
     )
 )
 
+private val previewSelectedDay = LocalDate.of(2026, 7, 11)
+
+private val previewDaySnapshot = DashboardDaySnapshot(
+    day = previewSelectedDay,
+    activityLabel = previewDashboardUiState.selectedDayActivityLabel,
+    heading = previewDashboardUiState.selectedDayHeading,
+    dateLabel = previewDashboardUiState.dateLabel,
+    summaries = previewDashboardUiState.taskSummaries
+)
+
 @Preview(
     name = "Dashboard Screen (1080×2392)",
     showBackground = true,
@@ -56,7 +69,13 @@ private val previewDashboardUiState = DashboardUiState(
 private fun DashboardScreenPreview() {
     NothingPomodoroTheme {
         Surface(modifier = Modifier.fillMaxSize(), color = Black) {
-            DashboardScreenContent(uiState = previewDashboardUiState)
+            DashboardScreenContent(
+                daySnapshot = previewDaySnapshot,
+                weekStart = weekStartFor(previewSelectedDay),
+                selectedDay = previewSelectedDay,
+                buildGraphModel = { previewDashboardGraphModel },
+                imageLoader = null
+            )
         }
     }
 }

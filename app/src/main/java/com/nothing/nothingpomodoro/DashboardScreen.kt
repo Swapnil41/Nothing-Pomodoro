@@ -1,5 +1,6 @@
 ﻿package com.nothing.nothingpomodoro
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -13,9 +14,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -27,7 +28,17 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.time.LocalDate
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.nothing.nothingpomodoro.domain.dashboard.DashboardGraphEngine
+import com.nothing.nothingpomodoro.domain.dashboard.DashboardGraphModel
+import com.nothing.nothingpomodoro.domain.dashboard.DashboardStatsMapper
 import com.nothing.nothingpomodoro.data.repository.SessionRepository
+import com.nothing.nothingpomodoro.ui.dashboard.DashboardDaySnapshot
+import com.nothing.nothingpomodoro.ui.dashboard.dashboardDaySnapshotTransition
+import com.nothing.nothingpomodoro.ui.dashboard.dashboardDayTransition
+import com.nothing.nothingpomodoro.ui.dashboard.dashboardWeekTransition
+import com.nothing.nothingpomodoro.ui.dashboard.nextWeekDayOrNull
+import com.nothing.nothingpomodoro.ui.dashboard.previousWeekDay
+import com.nothing.nothingpomodoro.ui.dashboard.selectedIndexInWeek
+import com.nothing.nothingpomodoro.ui.dashboard.weekStartFor
 import com.nothing.nothingpomodoro.ui.viewmodel.DashboardTaskSummary
 import com.nothing.nothingpomodoro.ui.viewmodel.DashboardUiState
 import com.nothing.nothingpomodoro.ui.viewmodel.DashboardViewModel
@@ -66,9 +77,14 @@ fun DashboardScreen(
 
     var selectedDay by remember { mutableStateOf(LocalDate.now()) }
 
-    val graphModel = remember(sessions, selectedDay) {
+    val tasks = frontState.tasks
+    val graphModel = remember(sessions, selectedDay, tasks) {
+        val sessionsForGraph = DashboardStatsMapper.sessionsForExistingTasksOnSessionDay(
+            sessions = sessions,
+            tasks = tasks
+        )
         DashboardGraphEngine.build(
-            viewModel.weekDurationsForSessions(sessions, selectedDay)
+            viewModel.weekDurationsForSessions(sessionsForGraph, selectedDay)
         )
     }
     val uiState = viewModel.computeUiState(
@@ -77,8 +93,28 @@ fun DashboardScreen(
         graphModel = graphModel,
         selectedDay = selectedDay
     )
+    val daySnapshot = DashboardDaySnapshot(
+        day = selectedDay,
+        activityLabel = uiState.selectedDayActivityLabel,
+        heading = uiState.selectedDayHeading,
+        dateLabel = uiState.dateLabel,
+        summaries = uiState.taskSummaries
+    )
+    val weekStart = weekStartFor(selectedDay)
+    val buildGraphModel: (LocalDate) -> DashboardGraphModel = { containingDay ->
+        val sessionsForGraph = DashboardStatsMapper.sessionsForExistingTasksOnSessionDay(
+            sessions = sessions,
+            tasks = tasks
+        )
+        DashboardGraphEngine.build(
+            viewModel.weekDurationsForSessions(sessionsForGraph, containingDay)
+        )
+    }
     DashboardScreenContent(
-        uiState = uiState,
+        daySnapshot = daySnapshot,
+        weekStart = weekStart,
+        selectedDay = selectedDay,
+        buildGraphModel = buildGraphModel,
         imageLoader = imageLoader,
         onPreviousDay = { selectedDay = selectedDay.minusDays(1) },
         onNextDay = {
@@ -86,6 +122,10 @@ fun DashboardScreen(
             if (selectedDay.isBefore(today)) {
                 selectedDay = selectedDay.plusDays(1)
             }
+        },
+        onPreviousWeek = { selectedDay = previousWeekDay(selectedDay) },
+        onNextWeek = {
+            nextWeekDayOrNull(selectedDay)?.let { selectedDay = it }
         },
         onJumpToToday = { selectedDay = LocalDate.now() },
         onGraphDaySelected = { weekDayIndex ->
@@ -99,15 +139,19 @@ fun DashboardScreen(
 
 @Composable
 fun DashboardScreenContent(
-    uiState: DashboardUiState,
+    daySnapshot: DashboardDaySnapshot,
+    weekStart: LocalDate,
+    selectedDay: LocalDate,
+    buildGraphModel: (LocalDate) -> DashboardGraphModel,
     imageLoader: ImageLoader? = null,
     onPreviousDay: () -> Unit = {},
     onNextDay: () -> Unit = {},
+    onPreviousWeek: () -> Unit = {},
+    onNextWeek: () -> Unit = {},
     onJumpToToday: () -> Unit = {},
     onGraphDaySelected: (weekDayIndex: Int) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    val graphModel = uiState.graphModel
     Scaffold(containerColor = Black, modifier = modifier) { padding ->
         Box(
             modifier = Modifier
@@ -115,68 +159,137 @@ fun DashboardScreenContent(
                 .background(Black)
                 .padding(padding)
         ) {
-            Column(
+            LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
                     // Matches FrontPageScreen bottom task section (~line 607)
                     .padding(start = adp(35), end = adp(35))
                     .padding(top = adp(118)),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Text(
-                    text = "Dashboard",
-                    fontFamily = DotMatrixFontFamily,
-                    fontSize = asp(58),
-                    color = PaperWhite,
-                    textAlign = TextAlign.Center,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Clip,
-                    modifier = Modifier.fillMaxWidth()
-                )
+                item(key = "dashboardTitle") {
+                    Text(
+                        text = "Dashboard",
+                        fontFamily = DotMatrixFontFamily,
+                        fontSize = asp(58),
+                        color = PaperWhite,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Clip,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
 
-                Spacer(modifier = Modifier.height(adp(30)))
+                item(key = "dashboardTitleSpacer") {
+                    Spacer(modifier = Modifier.height(adp(30)))
+                }
 
-                Text(
-                    text = uiState.selectedDayActivityLabel,
-                    fontFamily = NType82FontFamily,
-                    fontSize = asp(35),
-                    color = PaperWhite,
-                    textAlign = TextAlign.Center,
-                    lineHeight = asp(40)
-                )
+                item(key = "dashboardDayHeading") {
+                    AnimatedContent(
+                        targetState = daySnapshot,
+                        contentKey = { it.day },
+                        transitionSpec = { dashboardDaySnapshotTransition() },
+                        label = "dashboardDayHeading"
+                    ) { snapshot ->
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                text = snapshot.activityLabel,
+                                fontFamily = NType82FontFamily,
+                                fontSize = asp(35),
+                                color = PaperWhite,
+                                textAlign = TextAlign.Center,
+                                lineHeight = asp(40)
+                            )
 
-                Spacer(modifier = Modifier.height(adp(28)))
+                            Spacer(modifier = Modifier.height(adp(28)))
 
-                Text(
-                    text = uiState.selectedDayHeading,
-                    fontFamily = NType82FontFamily,
-                    fontSize = asp(20),
-                    color = PaperWhite,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.jumpToTodayOnDoubleTap(onJumpToToday)
-                )
+                            Text(
+                                text = snapshot.heading,
+                                fontFamily = NType82FontFamily,
+                                fontSize = asp(20),
+                                color = PaperWhite,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.jumpToTodayOnDoubleTap(onJumpToToday)
+                            )
+                        }
+                    }
+                }
 
-                Spacer(modifier = Modifier.height(adp(36)))
+                item(key = "dashboardGraphSpacer") {
+                    Spacer(modifier = Modifier.height(adp(36)))
+                }
 
-                DashboardGraph(
-                    model = graphModel,
-                    onDayColumnClick = onGraphDaySelected
-                )
+                item(key = "dashboardWeekGraph") {
+                    AnimatedContent(
+                        targetState = weekStart,
+                        transitionSpec = { dashboardWeekTransition() },
+                        label = "dashboardWeekGraph"
+                    ) { animatedWeekStart ->
+                        val highlightDay = animatedWeekStart.plusDays(
+                            selectedIndexInWeek(animatedWeekStart, selectedDay).toLong()
+                        )
+                        val graphModel = remember(animatedWeekStart, highlightDay, buildGraphModel) {
+                            buildGraphModel(highlightDay)
+                        }
+                        DashboardGraph(
+                            model = graphModel,
+                            selectedWeekDayIndex = selectedIndexInWeek(animatedWeekStart, selectedDay),
+                            onDayColumnClick = onGraphDaySelected,
+                            onSwipePreviousWeek = onPreviousWeek,
+                            onSwipeNextWeek = onNextWeek
+                        )
+                    }
+                }
 
-                Spacer(modifier = Modifier.height(adp(28)))
+                item(key = "dashboardDateNavSpacer") {
+                    Spacer(modifier = Modifier.height(adp(28)))
+                }
 
-                DateNavigation(
-                    dateLabel = uiState.dateLabel,
-                    onPrevious = onPreviousDay,
-                    onNext = onNextDay,
-                    onJumpToToday = onJumpToToday
-                )
+                item(key = "dashboardDayDateNav") {
+                    DateNavigation(
+                        dateLabel = daySnapshot.dateLabel,
+                        selectedDay = daySnapshot.day,
+                        onPrevious = onPreviousDay,
+                        onNext = onNextDay,
+                        onJumpToToday = onJumpToToday
+                    )
+                }
 
-                Spacer(modifier = Modifier.height(adp(17)))
+                item(key = "dashboardTasksSpacer") {
+                    Spacer(modifier = Modifier.height(adp(17)))
+                }
 
-                TaskSummaryCards(summaries = uiState.taskSummaries, imageLoader = imageLoader)
+                itemsIndexed(
+                    items = daySnapshot.summaries,
+                    key = { _, summary -> summary.taskId }
+                ) { index, summary ->
+                    val isFirst = index == 0
+                    val isLast = index == daySnapshot.summaries.lastIndex
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .animateItem()
+                    ) {
+                        TaskSummaryCard(
+                            summary = summary,
+                            imageLoader = imageLoader,
+                            isFirst = isFirst,
+                            isLast = isLast,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        if (!isLast) {
+                            Spacer(modifier = Modifier.height(adp(3)))
+                        }
+                    }
+                }
+
+                item(key = "dashboardBottomSpacer") {
+                    Spacer(modifier = Modifier.height(adp(32)))
+                }
             }
         }
     }
@@ -185,6 +298,7 @@ fun DashboardScreenContent(
 @Composable
 fun DateNavigation(
     dateLabel: String,
+    selectedDay: LocalDate? = null,
     onPrevious: () -> Unit = {},
     onNext: () -> Unit = {},
     onJumpToToday: () -> Unit = {}
@@ -208,18 +322,24 @@ fun DateNavigation(
             )
         }
 
-        Text(
-            text = dateLabel,
-            color = PaperWhite,
-            fontFamily = NType82FontFamily,
-            fontSize = asp(20),
-            textAlign = TextAlign.Center,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+        Box(
             modifier = Modifier
                 .weight(1f)
-                .jumpToTodayOnDoubleTap(onJumpToToday)
-        )
+                .jumpToTodayOnDoubleTap(onJumpToToday),
+            contentAlignment = Alignment.Center
+        ) {
+            if (selectedDay != null) {
+                AnimatedContent(
+                    targetState = selectedDay,
+                    transitionSpec = { dashboardDayTransition() },
+                    label = "dashboardDateLabel"
+                ) { day ->
+                    DateLabelText(dateLabel = DashboardStatsMapper.formatDateLabel(day))
+                }
+            } else {
+                DateLabelText(dateLabel = dateLabel)
+            }
+        }
 
         Box(
             modifier = Modifier
@@ -238,6 +358,20 @@ fun DateNavigation(
 }
 
 @Composable
+private fun DateLabelText(dateLabel: String) {
+    Text(
+        text = dateLabel,
+        color = PaperWhite,
+        fontFamily = NType82FontFamily,
+        fontSize = asp(20),
+        textAlign = TextAlign.Center,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.fillMaxWidth()
+    )
+}
+
+@Composable
 fun TaskSummaryCards(
     summaries: List<DashboardTaskSummary>,
     imageLoader: ImageLoader? = null
@@ -248,26 +382,42 @@ fun TaskSummaryCards(
         summaries.forEachIndexed { index, summary ->
             val isFirst = index == 0
             val isLast = index == summaries.lastIndex
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(
-                        RoundedCornerShape(
-                            topStart = if (isFirst) adp(19) else adp(4),
-                            topEnd = if (isFirst) adp(19) else adp(4),
-                            bottomStart = if (isLast) adp(19) else adp(4),
-                            bottomEnd = if (isLast) adp(19) else adp(4)
-                        )
-                    )
-                    .background(DarkGrey)
-                    .padding(horizontal = adp(16))
-            ) {
-                TaskSummaryRow(summary = summary, imageLoader = imageLoader)
-            }
+            TaskSummaryCard(
+                summary = summary,
+                imageLoader = imageLoader,
+                isFirst = isFirst,
+                isLast = isLast,
+                modifier = Modifier.fillMaxWidth()
+            )
             if (!isLast) {
                 Spacer(modifier = Modifier.height(adp(3)))
             }
         }
+    }
+}
+
+@Composable
+fun TaskSummaryCard(
+    summary: DashboardTaskSummary,
+    imageLoader: ImageLoader?,
+    isFirst: Boolean,
+    isLast: Boolean,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .clip(
+                RoundedCornerShape(
+                    topStart = if (isFirst) adp(19) else adp(4),
+                    topEnd = if (isFirst) adp(19) else adp(4),
+                    bottomStart = if (isLast) adp(19) else adp(4),
+                    bottomEnd = if (isLast) adp(19) else adp(4)
+                )
+            )
+            .background(DarkGrey)
+            .padding(horizontal = adp(16))
+    ) {
+        TaskSummaryRow(summary = summary, imageLoader = imageLoader)
     }
 }
 
