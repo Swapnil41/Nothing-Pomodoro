@@ -21,6 +21,11 @@ object DashboardStatsMapper {
             else -> selectedDay.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.getDefault())
         }
 
+    fun formatDateLabel(day: LocalDate): String {
+        val formatter = DateTimeFormatter.ofPattern("EEE d MMM", Locale.getDefault())
+        return day.format(formatter)
+    }
+
     fun formatDurationLabel(totalSeconds: Int): String {
         if (totalSeconds <= 0) return "0 Mins"
         val hours = totalSeconds / 3600
@@ -97,5 +102,43 @@ object DashboardStatsMapper {
         tasks: List<Task>
     ): Int = tasks.sumOf { task -> totalsByTaskId[task.id]?.activitySeconds ?: 0 }
 
+    fun tasksSortedByActivityOnDay(
+        tasks: List<Task>,
+        totalsByTaskId: Map<String, TaskActivityBreak>
+    ): List<Task> =
+        tasks.withIndex().sortedWith(
+            compareByDescending<IndexedValue<Task>> {
+                totalsByTaskId[it.value.id]?.activitySeconds ?: 0
+            }.thenByDescending {
+                totalsByTaskId[it.value.id]?.breakSeconds ?: 0
+            }.thenBy { it.index }
+        ).map { it.value }
+
     fun tasksInDisplayOrder(tasks: List<Task>): List<Task> = tasks
+
+    /** First calendar day this task should appear on the dashboard (null = always visible). */
+    fun taskAddedOnDay(task: Task): LocalDate? {
+        val key = task.addedOnDayKey?.takeIf { it.isNotBlank() } ?: return null
+        return runCatching { LocalDate.parse(key, dayKeyFormatter) }.getOrNull()
+    }
+
+    fun taskExistsOnDay(task: Task, day: LocalDate): Boolean {
+        val addedOn = taskAddedOnDay(task) ?: return true
+        return !day.isBefore(addedOn)
+    }
+
+    fun tasksExistingOnDay(tasks: List<Task>, day: LocalDate): List<Task> =
+        tasks.filter { taskExistsOnDay(it, day) }
+
+    fun sessionsForExistingTasksOnSessionDay(
+        sessions: List<SessionRecord>,
+        tasks: List<Task>
+    ): List<SessionRecord> =
+        sessions.filter { session ->
+            val task = tasks.find { it.id == session.taskId } ?: return@filter false
+            val sessionDay = runCatching {
+                LocalDate.parse(session.date.take(10), dayKeyFormatter)
+            }.getOrNull() ?: return@filter false
+            taskExistsOnDay(task, sessionDay)
+        }
 }

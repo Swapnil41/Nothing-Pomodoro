@@ -4,6 +4,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -38,8 +39,30 @@ import com.nothing.nothingpomodoro.ui.theme.SignatureRed
 import kotlin.math.roundToInt
 
 private val GraphLineColor = Color(0xFF666666)
+private val SelectedActivityDotColor = Color(0xFF808080)
+private val SelectedBreakDotColor = Color(0xFF800000)
 
 private const val GRAPH_GROW_ANIMATION_MS = 450
+private const val GRAPH_SWIPE_THRESHOLD_PX = 80f
+
+private fun Modifier.dashboardGraphSwipe(
+    onSwipePreviousWeek: () -> Unit,
+    onSwipeNextWeek: () -> Unit
+): Modifier = pointerInput(onSwipePreviousWeek, onSwipeNextWeek) {
+    var dragTotal = 0f
+    detectHorizontalDragGestures(
+        onDragStart = { dragTotal = 0f },
+        onHorizontalDrag = { _, dragAmount -> dragTotal += dragAmount },
+        onDragEnd = {
+            when {
+                dragTotal < -GRAPH_SWIPE_THRESHOLD_PX -> onSwipeNextWeek()
+                dragTotal > GRAPH_SWIPE_THRESHOLD_PX -> onSwipePreviousWeek()
+            }
+            dragTotal = 0f
+        },
+        onDragCancel = { dragTotal = 0f }
+    )
+}
 
 /** Bottom dot on baseline; centers spaced 2×radius (continuous LED strip). */
 private fun DrawScope.drawConnectedDotColumn(
@@ -113,7 +136,10 @@ private fun XAxisLabels(
 @Composable
 fun DashboardGraph(
     model: DashboardGraphModel,
+    selectedWeekDayIndex: Int = 0,
     onDayColumnClick: (weekDayIndex: Int) -> Unit = {},
+    onSwipePreviousWeek: () -> Unit = {},
+    onSwipeNextWeek: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val graphHeight = adp(148)
@@ -141,7 +167,12 @@ fun DashboardGraph(
 
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .dashboardGraphSwipe(
+                    onSwipePreviousWeek = onSwipePreviousWeek,
+                    onSwipeNextWeek = onSwipeNextWeek
+                ),
             verticalAlignment = Alignment.Top
         ) {
             Canvas(
@@ -238,19 +269,22 @@ fun DashboardGraph(
                         .roundToInt()
                         .coerceAtMost(maxDotsInChart)
                     val centerX = dayCenterX(day)
+                    val isSelected = day == selectedWeekDayIndex
+                    val activityColor = if (isSelected) SelectedActivityDotColor else PaperWhite
+                    val breakColor = if (isSelected) SelectedBreakDotColor else SignatureRed
                     // Centers sit one radius + half the gap apart so columns do not overlap.
                     val columnOffset = dotRadiusPx + pairGapPx / 2f
                     drawConnectedDotColumn(
                         centerX = centerX - columnOffset,
                         activeDots = activityDots,
-                        color = PaperWhite,
+                        color = activityColor,
                         dotRadius = dotRadiusPx,
                         chartBottom = chartBottom
                     )
                     drawConnectedDotColumn(
                         centerX = centerX + columnOffset,
                         activeDots = breakDots,
-                        color = SignatureRed,
+                        color = breakColor,
                         dotRadius = dotRadiusPx,
                         chartBottom = chartBottom
                     )
@@ -272,6 +306,10 @@ fun DashboardGraph(
             dayColumnGap = dayColumnGap,
             modifier = Modifier
                 .fillMaxWidth()
+                .dashboardGraphSwipe(
+                    onSwipePreviousWeek = onSwipePreviousWeek,
+                    onSwipeNextWeek = onSwipeNextWeek
+                )
                 .padding(
                     start = plotHorizontalPadding,
                     end = yAxisWidth + canvasEndPadding,

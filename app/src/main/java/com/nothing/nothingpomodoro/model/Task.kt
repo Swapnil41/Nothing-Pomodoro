@@ -11,7 +11,9 @@ data class Task(
     val breakDuration: Int,
     val totalSets: Int,
     val currentSet: Int = 1,
-    val totalSecondsCompleted: Int = 0
+    val totalSecondsCompleted: Int = 0,
+    /** yyyy-MM-dd when the task was added; null = legacy task, shown on all dates. */
+    val addedOnDayKey: String? = null
 ) {
     init {
         require(workDuration in 1..3599) { "workDuration must be 1..3599 seconds" }

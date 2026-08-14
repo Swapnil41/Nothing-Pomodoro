@@ -27,7 +27,7 @@ class DashboardGraphEngineTest {
     }
 
     @Test
-    fun yAxis_ninetyMinutePeak_usesOneHourStepGuides() {
+    fun yAxis_ninetyMinutePeak_usesFourHourGuidesWithOneHourSteps() {
         val spec = DashboardGraphEngine.computeYAxis(90 * 60)
         assertEquals(4, spec.guideLineSeconds.size)
         assertEquals(3 * 3600, spec.maxScaleSeconds)
@@ -35,7 +35,7 @@ class DashboardGraphEngineTest {
     }
 
     @Test
-    fun yAxis_expandsToFiveHourLinesWhenActivityExceedsTwoHours() {
+    fun yAxis_threeHourPeak_usesFiveHourGuidesWithOneHourSteps() {
         val spec = DashboardGraphEngine.computeYAxis(3 * 3600)
         assertEquals(5, spec.guideLineSeconds.size)
         assertEquals(listOf("4hr", "3hr", "2hr", "1hr", "0hr"), spec.labels)
@@ -43,10 +43,19 @@ class DashboardGraphEngineTest {
     }
 
     @Test
-    fun yAxis_widensTopWithOneHourStepsWhenActivityExceedsFourHours() {
+    fun yAxis_highPeak_widensHourIntervalToKeepFiveLines() {
         val spec = DashboardGraphEngine.computeYAxis(5 * 3600)
-        assertEquals(listOf("6hr", "5hr", "4hr", "3hr", "2hr", "1hr", "0hr"), spec.labels)
-        assertEquals(6 * 3600, spec.maxScaleSeconds)
+        assertEquals(5, spec.guideLineSeconds.size)
+        assertEquals(listOf("8hr", "6hr", "4hr", "2hr", "0hr"), spec.labels)
+        assertEquals(8 * 3600, spec.maxScaleSeconds)
+    }
+
+    @Test
+    fun yAxis_hourGuides_neverExceedFiveLinesAndStayEvenlySpaced() {
+        val spec = DashboardGraphEngine.computeYAxis(7 * 3600)
+        assertTrue(spec.guideLineSeconds.size in 4..5)
+        val steps = spec.guideLineSeconds.zipWithNext { upper, lower -> upper - lower }
+        assertTrue(steps.all { it == steps.first() })
     }
 
     @Test

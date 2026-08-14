@@ -625,10 +625,7 @@ private fun FrontPageContent(
             ) {
                 Spacer(modifier = Modifier.height(adp(17))) // ← always 53dp gap
 
-                if (uiState.showTaskList &&
-                    uiState.currentMode != TimerMode.REST &&
-                    uiState.tasks.isNotEmpty()
-                ) {
+                if (uiState.showTaskList) {
                     uiState.tasks.forEachIndexed { index, task ->
                         key(task.id) {
                         val isFirst = index == 0
@@ -658,14 +655,14 @@ private fun FrontPageContent(
                         }
                     }
 
-// Add Activity bar
+                    val hasTasks = uiState.tasks.isNotEmpty()
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(
                                 RoundedCornerShape(
-                                    topStart = adp(4),
-                                    topEnd = adp(4),
+                                    topStart = if (hasTasks) adp(4) else adp(19),
+                                    topEnd = if (hasTasks) adp(4) else adp(19),
                                     bottomStart = adp(19),
                                     bottomEnd = adp(19)
                                 )

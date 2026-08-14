@@ -12,6 +12,8 @@ object DashboardGraphEngine {
     private const val SECONDS_PER_HOUR = 3600
 
     private const val MIN_GUIDE_LINES = 3
+    private const val MIN_HOUR_GUIDE_LINES = 4
+    private const val MAX_HOUR_GUIDE_LINES = 5
     private const val BASE_DOT_SLOTS_AT_MIN_SCALE = 8
     private const val MIN_DOT_SLOTS = 8
     private const val MAX_DOT_SLOTS = 40
@@ -64,7 +66,7 @@ object DashboardGraphEngine {
     /**
      * Scales to the week's peak activity time:
      * - Minute ticks (e.g. 30m) when the peak is at most 1 hour.
-     * - Hour ticks (e.g. 1hr) when the peak exceeds 1 hour.
+     * - Hour ticks (4–5 lines, evenly spaced) when the peak exceeds 1 hour.
      */
     /** @visibleForTesting */
     fun computeYAxis(maxActivitySeconds: Int): YAxisSpec {
@@ -81,8 +83,7 @@ object DashboardGraphEngine {
             return minuteAxisSpec(topMinutes = topMinutes, lineCount = MIN_GUIDE_LINES)
         }
 
-        val topHour = niceTopHourForOneHourGuides(maxActivitySeconds)
-        return hourAxisSpecOneHourSteps(topHour = topHour)
+        return hourAxisSpec(maxActivitySeconds)
     }
 
     private fun minuteAxisSpec(topMinutes: Int, lineCount: Int): YAxisSpec {
@@ -99,26 +100,39 @@ object DashboardGraphEngine {
         )
     }
 
-    private fun hourAxisSpecOneHourSteps(topHour: Int): YAxisSpec {
-        val safeTop = topHour.coerceAtLeast(1)
-        val guideHours = (safeTop downTo 0).toList()
+    private val NICE_HOUR_INTERVALS = listOf(1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 24)
+
+    /**
+     * 4–5 evenly spaced hour guides (max 5 lines). Uses 1hr steps for modest peaks,
+     * then widens the interval (2hr, 3hr, …) so the scale fits inside the plot.
+     */
+    private fun hourAxisSpec(maxActivitySeconds: Int): YAxisSpec {
+        val paddedTopHours = paddedTopHoursForActivity(maxActivitySeconds)
+        val lineCount = if (paddedTopHours <= 3) {
+            MIN_HOUR_GUIDE_LINES
+        } else {
+            MAX_HOUR_GUIDE_LINES
+        }
+        val span = lineCount - 1
+        val intervalHours = NICE_HOUR_INTERVALS.first { it * span >= paddedTopHours }
+        val topHour = intervalHours * span
+        val guideHours = (0 until lineCount).map { (span - it) * intervalHours }
         val guideLineSeconds = guideHours.map { it * SECONDS_PER_HOUR }
         val labels = guideHours.map { formatHourAxisLabel(it) }
         return YAxisSpec(
             labels = labels,
             guideLineSeconds = guideLineSeconds,
-            maxScaleSeconds = safeTop * SECONDS_PER_HOUR
+            maxScaleSeconds = topHour * SECONDS_PER_HOUR
         )
     }
 
-    /** Top hour for 1hr-spaced guides (0hr, 1hr, 2hr, …) with modest headroom. */
-    internal fun niceTopHourForOneHourGuides(maxActivitySeconds: Int): Int {
+    /** Headroom above the week's peak in whole hours. */
+    internal fun paddedTopHoursForActivity(maxActivitySeconds: Int): Int {
         val maxHours = wholeHoursCeil(maxActivitySeconds)
-        val padded = maxOf(
+        return maxOf(
             maxHours + 1,
             ceil(maxActivitySeconds * 1.125 / SECONDS_PER_HOUR).toInt()
-        )
-        return padded.coerceAtLeast(2)
+        ).coerceAtLeast(2)
     }
 
     /** Top tick in minutes, with headroom above [maxMinutes]. */

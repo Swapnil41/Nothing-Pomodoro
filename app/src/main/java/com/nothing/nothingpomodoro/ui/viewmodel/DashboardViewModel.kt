@@ -12,7 +12,6 @@ import com.nothing.nothingpomodoro.model.SessionRecord
 import com.nothing.nothingpomodoro.model.Task
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
-import java.util.Locale
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
@@ -70,11 +69,12 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
         selectedDay: LocalDate = LocalDate.now()
     ): DashboardUiState {
         val dayKey = selectedDay.format(DateTimeFormatter.ISO_LOCAL_DATE)
-        val knownTaskIds = tasks.map { it.id }.toSet()
+        val tasksOnDay = DashboardStatsMapper.tasksExistingOnDay(tasks, selectedDay)
+        val knownTaskIds = tasksOnDay.map { it.id }.toSet()
         val sessionsForTasks = sessions.filter { it.taskId in knownTaskIds }
         val totalsByTask = DashboardStatsMapper.totalsByTaskIdOnDay(sessionsForTasks, dayKey)
 
-        val summaries = DashboardStatsMapper.tasksInDisplayOrder(tasks).map { task ->
+        val summaries = DashboardStatsMapper.tasksSortedByActivityOnDay(tasksOnDay, totalsByTask).map { task ->
             val totals = totalsByTask[task.id]
             DashboardTaskSummary(
                 taskId = task.id,
@@ -89,21 +89,16 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
             )
         }
         val totalActivitySeconds =
-            DashboardStatsMapper.sumActivitySecondsForTasks(totalsByTask, tasks)
+            DashboardStatsMapper.sumActivitySecondsForTasks(totalsByTask, tasksOnDay)
         val today = LocalDate.now()
 
         return DashboardUiState(
             graphModel = graphModel,
             selectedDayActivityLabel = DashboardStatsMapper.formatDurationLabel(totalActivitySeconds),
             selectedDayHeading = DashboardStatsMapper.selectedDayHeading(selectedDay, today),
-            dateLabel = formatDateLabel(selectedDay),
+            dateLabel = DashboardStatsMapper.formatDateLabel(selectedDay),
             taskSummaries = summaries
         )
-    }
-
-    private fun formatDateLabel(day: LocalDate): String {
-        val formatter = DateTimeFormatter.ofPattern("EEE d MMM", Locale.getDefault())
-        return day.format(formatter)
     }
 
 }
