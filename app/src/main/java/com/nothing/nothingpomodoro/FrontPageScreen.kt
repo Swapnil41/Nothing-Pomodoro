@@ -53,6 +53,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
 import androidx.lifecycle.DefaultLifecycleObserver
 import com.nothing.nothingpomodoro.ui.interaction.smoothClick
+import com.nothing.nothingpomodoro.ui.navigation.IconAnchor
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -63,8 +64,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -98,11 +103,60 @@ import com.nothing.nothingpomodoro.viewmodel.FrontPageUiState
 import com.nothing.nothingpomodoro.viewmodel.FrontPageViewModel
 import kotlinx.coroutines.delay
 
+/**
+ * Touch target for the top bar icons, matching the 48dp minimum recommended for tappable controls.
+ * The icons still draw at 30dp; [TOP_ICON_TOUCH_INSET] is the resulting margin on every side and is
+ * subtracted from the surrounding padding so nothing moves on screen.
+ */
+private const val TOP_ICON_TOUCH_SIZE = 48
+private const val TOP_ICON_TOUCH_INSET = (TOP_ICON_TOUCH_SIZE - 30) / 2
+
+/**
+ * A top bar icon and its enlarged touch target. The anchor is measured from the glyph rather than
+ * the touch target, so a screen revealed from this icon grows out of what the user actually sees.
+ */
+@Composable
+private fun TopBarIcon(
+    imageVector: ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+    onPositioned: (IconAnchor) -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .size(adp(TOP_ICON_TOUCH_SIZE))
+            .smoothClick(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = imageVector,
+            contentDescription = contentDescription,
+            tint = PaperWhite,
+            modifier = Modifier
+                .size(adp(30))
+                .onGloballyPositioned { coordinates ->
+                    val bounds = coordinates.boundsInRoot()
+                    onPositioned(
+                        IconAnchor(
+                            center = Offset(
+                                bounds.left + bounds.width / 2f,
+                                bounds.top + bounds.height / 2f
+                            ),
+                            size = Size(bounds.width, bounds.height)
+                        )
+                    )
+                }
+        )
+    }
+}
+
 @Composable
 fun FrontPageScreen(
     viewModel: FrontPageViewModel,
     onNavigateToDashboard: () -> Unit,
     onNavigateToSettings: () -> Unit,
+    onDashboardIconPositioned: (IconAnchor) -> Unit = {},
+    onSettingsIconPositioned: (IconAnchor) -> Unit = {},
     onPickIcon: () -> Unit = {},
     getSelectedIconUri: () -> Uri? = { null },
     clearSelectedIconUri: () -> Unit = {},
@@ -148,6 +202,8 @@ fun FrontPageScreen(
         modifier = modifier,
         onNavigateToDashboard = onNavigateToDashboard,
         onNavigateToSettings = onNavigateToSettings,
+        onDashboardIconPositioned = onDashboardIconPositioned,
+        onSettingsIconPositioned = onSettingsIconPositioned,
         onTogglePlayPause = viewModel::togglePlayPause,
         onRestart = viewModel::restart,
         onSkip = viewModel::skip,
@@ -177,6 +233,8 @@ private fun FrontPageContent(
     uiState: FrontPageUiState,
     onNavigateToDashboard: () -> Unit,
     onNavigateToSettings: () -> Unit,
+    onDashboardIconPositioned: (IconAnchor) -> Unit = {},
+    onSettingsIconPositioned: (IconAnchor) -> Unit = {},
     onTogglePlayPause: () -> Unit,
     onRestart: () -> Unit,
     onSkip: () -> Unit,
@@ -286,32 +344,30 @@ private fun FrontPageContent(
             ) {
                 // ── TOP BAR ──────────────────────────────────────────
                 if (!uiState.isFocusMode) {
+                    // Padding is inset by TOP_ICON_TOUCH_INSET because each icon now sits inside a
+                    // larger touch target; the icons themselves stay exactly where they were.
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(
-                                start = adp(27),
-                                end = adp(27),
-                                top = adp(16),
+                                start = adp(27 - TOP_ICON_TOUCH_INSET),
+                                end = adp(27 - TOP_ICON_TOUCH_INSET),
+                                top = adp(16 - TOP_ICON_TOUCH_INSET),
                                 bottom = adp(0)
                     ),
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Icon(
+                TopBarIcon(
                     imageVector = Icons.Filled.InsertChart,
                     contentDescription = "Dashboard",
-                    tint = PaperWhite,
-                    modifier = Modifier
-                        .size(adp(30))
-                        .smoothClick(onClick = onNavigateToDashboard)
+                    onClick = onNavigateToDashboard,
+                    onPositioned = onDashboardIconPositioned
                 )
-                Icon(
+                TopBarIcon(
                     imageVector = Icons.Filled.Settings,
                     contentDescription = "Settings",
-                    tint = PaperWhite,
-                    modifier = Modifier
-                        .size(adp(30))
-                        .smoothClick(onClick = onNavigateToSettings)
+                    onClick = onNavigateToSettings,
+                    onPositioned = onSettingsIconPositioned
                 )
             }
         }
@@ -325,7 +381,8 @@ private fun FrontPageContent(
             if (!uiState.isFocusMode) {
 
                 // ── GAP FROM ICONS BOTTOM TO PILL TOP ─────────
-                Spacer(modifier = Modifier.height(adp(118)))
+                // Reduced by the touch inset the top bar gained below the icons.
+                Spacer(modifier = Modifier.height(adp(118 - TOP_ICON_TOUCH_INSET)))
 
                 // ── PILL WITH DOTS INSIDE ──────────────────────
                 Box(

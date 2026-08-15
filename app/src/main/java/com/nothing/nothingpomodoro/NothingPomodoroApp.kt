@@ -16,7 +16,9 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import coil.ImageLoader
 import com.nothing.nothingpomodoro.ui.KeepScreenAwakeEffect
-import com.nothing.nothingpomodoro.ui.navigation.smoothComposable
+import com.nothing.nothingpomodoro.ui.navigation.IconRevealHost
+import com.nothing.nothingpomodoro.ui.navigation.RevealTarget
+import com.nothing.nothingpomodoro.ui.navigation.rememberIconRevealController
 import com.nothing.nothingpomodoro.ui.theme.Black
 import com.nothing.nothingpomodoro.ui.theme.NothingPomodoroTheme
 import com.nothing.nothingpomodoro.ui.viewmodel.SettingsViewModel
@@ -24,9 +26,8 @@ import com.nothing.nothingpomodoro.viewmodel.FrontPageViewModel
 import kotlinx.coroutines.flow.map
 
 object Routes {
+    /** The only destination: the dashboard and settings are revealed over it from their icons. */
     const val FRONT = "front"
-    const val DASHBOARD = "dashboard"
-    const val SETTINGS = "settings"
 }
 
 @Composable
@@ -110,41 +111,46 @@ fun NothingPomodoroApp(
                 modifier = Modifier.fillMaxSize()
             ) {
                 composable(Routes.FRONT) {
-                    FrontPageScreen(
-                        viewModel = frontPageViewModel,
-                        onNavigateToDashboard = {
-                            navController.navigate(Routes.DASHBOARD) {
-                                launchSingleTop = true
-                            }
-                        },
-                        onNavigateToSettings = {
-                            navController.navigate(Routes.SETTINGS) {
-                                launchSingleTop = true
-                            }
-                        },
-                        onPickIcon = onPickIcon,
-                        getSelectedIconUri = getSelectedIconUri,
-                        clearSelectedIconUri = clearSelectedIconUri,
-                        imageLoader = imageLoader
-                    )
-                }
-                smoothComposable(Routes.DASHBOARD) {
-                    DashboardScreen(
-                        onBack = { navController.popBackStack() },
-                        frontPageViewModel = frontPageViewModel,
-                        imageLoader = imageLoader
-                    )
-                }
-                smoothComposable(Routes.SETTINGS) {
-                    SettingsScreen(
-                        viewModel = settingsViewModel,
-                        onBack = { navController.popBackStack() },
-                        onPickWorkAudio = onPickWorkAudio,
-                        onPickBreakAudio = onPickBreakAudio,
-                        onImportBackup = onImportBackup,
-                        onExportBackup = onExportBackup,
-                        frontPageViewModel = frontPageViewModel
-                    )
+                    val reveal = rememberIconRevealController()
+
+                    IconRevealHost(
+                        controller = reveal,
+                        frontPage = {
+                            FrontPageScreen(
+                                viewModel = frontPageViewModel,
+                                onNavigateToDashboard = { reveal.open(RevealTarget.DASHBOARD) },
+                                onNavigateToSettings = { reveal.open(RevealTarget.SETTINGS) },
+                                onDashboardIconPositioned = {
+                                    reveal.updateAnchor(RevealTarget.DASHBOARD, it)
+                                },
+                                onSettingsIconPositioned = {
+                                    reveal.updateAnchor(RevealTarget.SETTINGS, it)
+                                },
+                                onPickIcon = onPickIcon,
+                                getSelectedIconUri = getSelectedIconUri,
+                                clearSelectedIconUri = clearSelectedIconUri,
+                                imageLoader = imageLoader
+                            )
+                        }
+                    ) { target ->
+                        when (target) {
+                            RevealTarget.DASHBOARD -> DashboardScreen(
+                                onBack = { reveal.close() },
+                                frontPageViewModel = frontPageViewModel,
+                                imageLoader = imageLoader
+                            )
+
+                            RevealTarget.SETTINGS -> SettingsScreen(
+                                viewModel = settingsViewModel,
+                                onBack = { reveal.close() },
+                                onPickWorkAudio = onPickWorkAudio,
+                                onPickBreakAudio = onPickBreakAudio,
+                                onImportBackup = onImportBackup,
+                                onExportBackup = onExportBackup,
+                                frontPageViewModel = frontPageViewModel
+                            )
+                        }
+                    }
                 }
             }
         }
