@@ -21,9 +21,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.time.LocalDate
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -74,8 +72,7 @@ fun DashboardScreen(
 ) {
     val sessions by viewModel.sessions.collectAsStateWithLifecycle()
     val frontState by frontPageViewModel.uiState.collectAsStateWithLifecycle()
-
-    var selectedDay by remember { mutableStateOf(LocalDate.now()) }
+    val selectedDay by viewModel.selectedDay.collectAsStateWithLifecycle()
 
     val tasks = frontState.tasks
     val graphModel = remember(sessions, selectedDay, tasks) {
@@ -116,23 +113,23 @@ fun DashboardScreen(
         selectedDay = selectedDay,
         buildGraphModel = buildGraphModel,
         imageLoader = imageLoader,
-        onPreviousDay = { selectedDay = selectedDay.minusDays(1) },
+        onPreviousDay = { viewModel.updateSelectedDay(selectedDay.minusDays(1)) },
         onNextDay = {
             val today = LocalDate.now()
             if (selectedDay.isBefore(today)) {
-                selectedDay = selectedDay.plusDays(1)
+                viewModel.updateSelectedDay(selectedDay.plusDays(1))
             }
         },
-        onPreviousWeek = { selectedDay = previousWeekDay(selectedDay) },
+        onPreviousWeek = { viewModel.updateSelectedDay(previousWeekDay(selectedDay)) },
         onNextWeek = {
-            nextWeekDayOrNull(selectedDay)?.let { selectedDay = it }
+            nextWeekDayOrNull(selectedDay)?.let { viewModel.updateSelectedDay(it) }
         },
-        onJumpToToday = { selectedDay = LocalDate.now() },
+        onJumpToToday = { viewModel.updateSelectedDay(LocalDate.now()) },
         onGraphDaySelected = { weekDayIndex ->
             val weekStart = SessionRepository.sundayStartOfWeek(selectedDay)
             val tapped = weekStart.plusDays(weekDayIndex.toLong())
             val today = LocalDate.now()
-            selectedDay = if (tapped.isAfter(today)) today else tapped
+            viewModel.updateSelectedDay(if (tapped.isAfter(today)) today else tapped)
         }
     )
 }
