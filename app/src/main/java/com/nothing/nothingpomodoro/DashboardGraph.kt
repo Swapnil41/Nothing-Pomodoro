@@ -39,8 +39,8 @@ import com.nothing.nothingpomodoro.ui.theme.SignatureRed
 import kotlin.math.roundToInt
 
 private val GraphLineColor = Color(0xFF666666)
-private val SelectedActivityDotColor = Color(0xFF808080)
-private val SelectedBreakDotColor = Color(0xFF800000)
+private val SelectedActivityDotColor = Color(0xFFA19D9D)
+private val SelectedBreakDotColor = Color(0xFFAE0606)
 
 private const val GRAPH_GROW_ANIMATION_MS = 450
 private const val GRAPH_SWIPE_THRESHOLD_PX = 80f
