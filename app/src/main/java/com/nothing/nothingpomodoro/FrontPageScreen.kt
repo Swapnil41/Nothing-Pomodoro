@@ -20,12 +20,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandHorizontally
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -53,6 +50,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
 import androidx.lifecycle.DefaultLifecycleObserver
 import com.nothing.nothingpomodoro.ui.interaction.smoothClick
+import com.nothing.nothingpomodoro.ui.aod.AodTransitionHost
+import com.nothing.nothingpomodoro.ui.aod.rememberAodTransitionState
 import com.nothing.nothingpomodoro.ui.navigation.IconAnchor
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -168,20 +167,7 @@ fun FrontPageScreen(
     val window = (view.context as? android.app.Activity)?.window
     val insetsController = window?.let { WindowInsetsControllerCompat(it, view) }
 
-    // Hide system UI when AOD is visible
-    LaunchedEffect(uiState.isAodVisible) {
-        if (uiState.isAodVisible) {
-            insetsController?.let {
-                it.hide(WindowInsetsCompat.Type.systemBars())
-                it.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            }
-            window?.let { WindowCompat.setDecorFitsSystemWindows(it, false) }
-        } else {
-            insetsController?.show(WindowInsetsCompat.Type.systemBars())
-            window?.let { WindowCompat.setDecorFitsSystemWindows(it, true) }
-        }
-    }
-
+    // Hiding the bars for AOD is sequenced to the transition, not the flag. See AodTransitionHost.
     val lifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, insetsController, window, viewModel) {
         val observer = object : DefaultLifecycleObserver {
@@ -281,9 +267,13 @@ private fun FrontPageContent(
         }
     }
 
+    // The timer's own final seconds already pull the app out of AOD. Blocking re-entry over the
+    // same window stops the inactivity rule from starting a transition that 00:00 would cut short.
+    val isFinalSeconds = (uiState.timerMinutes * 60 + uiState.timerSeconds) <= 3
+
     // Check for inactivity and enter AOD mode
-    LaunchedEffect(uiState.isTimerRunning, uiState.keepScreenAwake, uiState.alwaysOnDisplay, uiState.isAodVisible, lastInteractionTime) {
-        if (uiState.isTimerRunning && uiState.keepScreenAwake && uiState.alwaysOnDisplay && !uiState.isAodVisible) {
+    LaunchedEffect(uiState.isTimerRunning, uiState.keepScreenAwake, uiState.alwaysOnDisplay, uiState.isAodVisible, isFinalSeconds, lastInteractionTime) {
+        if (uiState.isTimerRunning && uiState.keepScreenAwake && uiState.alwaysOnDisplay && !uiState.isAodVisible && !isFinalSeconds) {
             while (true) {
                 delay(1000)
                 val elapsed = System.currentTimeMillis() - lastInteractionTime
@@ -314,22 +304,16 @@ private fun FrontPageContent(
         }
     }
 
-    Box(modifier = modifier.fillMaxSize()) {
-        // AOD Overlay
-        if (uiState.isAodVisible) {
-            AodTimerOverlay(
-                minutesText = minutesText,
-                secondsText = secondsText,
-                onExit = { onSetAodVisible(false) }
-            )
-        }
+    val aodTransition = rememberAodTransitionState(uiState.isAodVisible)
 
-        // Normal UI (hidden when AOD is visible)
-        AnimatedVisibility(
-            visible = !uiState.isAodVisible,
-            enter = fadeIn(animationSpec = tween(300)),
-            exit = fadeOut(animationSpec = tween(300))
-        ) {
+    AodTransitionHost(
+        state = aodTransition,
+        aodVisible = uiState.isAodVisible,
+        minutesText = minutesText,
+        secondsText = secondsText,
+        onExit = { onSetAodVisible(false) },
+        modifier = modifier
+    ) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -575,7 +559,12 @@ private fun FrontPageContent(
                     // Display each digit separately with fixed width for consistent spacing
                     Row(
                         horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalAlignment = Alignment.CenterVertically,
+                        // Origin the AOD timer grows out of. Measured rather than assumed so it
+                        // keeps up with the adaptive scaling.
+                        modifier = Modifier.onGloballyPositioned {
+                            aodTransition.reportMinutesBounds(it.boundsInRoot())
+                        }
                     ) {
                         minutesText.forEach { digit ->
                             Text(
@@ -600,7 +589,10 @@ private fun FrontPageContent(
             // Display each digit separately with fixed width for consistent spacing
             Row(
                 horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.onGloballyPositioned {
+                    aodTransition.reportSecondsBounds(it.boundsInRoot())
+                }
             ) {
                 secondsText.forEach { digit ->
                     Text(
@@ -1002,7 +994,6 @@ private fun FrontPageContent(
             }
         }
             }
-        }
     }
 
     // ── TASK DIALOG ───────────────────────────────────────────
@@ -1019,68 +1010,6 @@ private fun FrontPageContent(
                 { onDeleteTask(uiState.editingTaskId) }
             } else null
         )
-    }
-}
-
-@Composable
-private fun AodTimerOverlay(
-    minutesText: String,
-    secondsText: String,
-    onExit: () -> Unit
-) {
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color.Black)
-            .pointerInput(Unit) {
-                detectTapGestures(
-                    onTap = { onExit() }
-                )
-            },
-        contentAlignment = Alignment.Center
-    ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
-        ) {
-            // Display each digit separately with fixed width for consistent spacing
-            Row(
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                minutesText.forEach { digit ->
-                    Text(
-                        text = digit.toString(),
-                        fontFamily = DotMatrixFontFamily,
-                        fontSize = asp(200),
-                        lineHeight = asp(200),
-                        color = PaperWhite,
-                        textAlign = TextAlign.Center,
-                        maxLines = 1,
-                        modifier = Modifier.width(adp(130))
-                    )
-                }
-            }
-            Spacer(modifier = Modifier.height(adp(20)))
-            // Display each digit separately with fixed width for consistent spacing
-            Row(
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                secondsText.forEach { digit ->
-                    Text(
-                        text = digit.toString(),
-                        fontFamily = DotMatrixFontFamily,
-                        fontSize = asp(200),
-                        lineHeight = asp(200),
-                        color = PaperWhite,
-                        textAlign = TextAlign.Center,
-                        maxLines = 1,
-                        modifier = Modifier.width(adp(130))
-                    )
-                }
-            }
-        }
     }
 }
 
