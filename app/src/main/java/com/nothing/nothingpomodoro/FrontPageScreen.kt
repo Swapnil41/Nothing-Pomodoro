@@ -49,6 +49,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
 import androidx.lifecycle.DefaultLifecycleObserver
+import com.nothing.nothingpomodoro.ui.components.PillNavigationIndicator
 import com.nothing.nothingpomodoro.ui.interaction.smoothClick
 import com.nothing.nothingpomodoro.ui.aod.AodTransitionHost
 import com.nothing.nothingpomodoro.ui.aod.rememberAodTransitionState
@@ -410,33 +411,10 @@ private fun FrontPageContent(
 
                         // ── NAVIGATION DOTS INSIDE PILL ────────
                         Spacer(modifier = Modifier.height(adp(6)))
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(adp(4)),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            val leftActive = uiState.currentMode != TimerMode.REST
-                            val rightActive = uiState.currentMode == TimerMode.REST
-                            Box(
-                                modifier = Modifier
-                                    .size(adp(8))
-                                    .clip(CircleShape)
-                                    .background(
-                                        if (!uiState.showNavigationDots) Color.Transparent
-                                        else if (leftActive) Color(0xFF1B1B1D)
-                                        else Color(0xFFA7A7A7)
-                                    )
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .size(adp(8))
-                                    .clip(CircleShape)
-                                    .background(
-                                        if (!uiState.showNavigationDots) Color.Transparent
-                                        else if (rightActive) Color(0xFF1B1B1D)
-                                        else Color(0xFFA7A7A7)
-                                    )
-                            )
-                        }
+                        PillNavigationIndicator(
+                            secondSlotActive = uiState.currentMode == TimerMode.REST,
+                            visible = uiState.showNavigationDots
+                        )
                     }
                 }
 
