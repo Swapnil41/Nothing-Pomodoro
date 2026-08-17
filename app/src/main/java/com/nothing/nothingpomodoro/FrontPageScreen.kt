@@ -1,4 +1,4 @@
-﻿package com.nothing.nothingpomodoro
+package com.nothing.nothingpomodoro
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -20,7 +20,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.shrinkHorizontally
@@ -50,12 +56,14 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
 import androidx.lifecycle.DefaultLifecycleObserver
 import com.nothing.nothingpomodoro.ui.components.PillNavigationIndicator
+import com.nothing.nothingpomodoro.ui.components.PlayPauseMorphButton
 import com.nothing.nothingpomodoro.ui.interaction.smoothClick
 import com.nothing.nothingpomodoro.ui.aod.AodTransitionHost
 import com.nothing.nothingpomodoro.ui.aod.rememberAodTransitionState
 import com.nothing.nothingpomodoro.ui.navigation.IconAnchor
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -69,6 +77,8 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.StrokeCap
@@ -77,9 +87,11 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import com.nothing.nothingpomodoro.ui.layout.adp
 import com.nothing.nothingpomodoro.ui.layout.asp
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -102,6 +114,9 @@ import com.nothing.nothingpomodoro.ui.theme.SignatureRed
 import com.nothing.nothingpomodoro.viewmodel.FrontPageUiState
 import com.nothing.nothingpomodoro.viewmodel.FrontPageViewModel
 import kotlinx.coroutines.delay
+import kotlin.math.PI
+import kotlin.math.roundToInt
+import kotlin.math.sin
 
 /**
  * Touch target for the top bar icons, matching the 48dp minimum recommended for tappable controls.
@@ -209,7 +224,7 @@ fun FrontPageScreen(
         onPillSwipeLeft = viewModel::onPillSwipeLeft,
         onPillSwipeRight = viewModel::onPillSwipeRight,
         onMinutesDoubleTap = viewModel::onMinutesDoubleTap,
-        onRestMinutesScrollDrag = viewModel::onRestMinutesScrollDrag,
+        onMinutesScrollDrag = viewModel::onMinutesScrollDrag,
         onResetAfterCompletion = viewModel::resetAfterCompletion,
         onSetAodVisible = { viewModel.setAodVisible(it) }
     )
@@ -240,7 +255,7 @@ private fun FrontPageContent(
     onPillSwipeLeft: () -> Unit,
     onPillSwipeRight: () -> Unit,
     onMinutesDoubleTap: () -> Unit,
-    onRestMinutesScrollDrag: (Float) -> Unit,
+    onMinutesScrollDrag: (Float) -> Unit,
     onResetAfterCompletion: () -> Unit,
     onSetAodVisible: (Boolean) -> Unit,
     modifier: Modifier = Modifier
@@ -425,17 +440,17 @@ private fun FrontPageContent(
             // ── TIMER MM ──────────────────────────────────────
             val minutesModifier = Modifier
                 .then(
-                    if (uiState.isRestMinutesScrolling) {
+                    if (uiState.isMinutesScrolling) {
                         Modifier.pointerInput(Unit) {
                             detectHorizontalDragGestures(
                                 onDragStart = { scrollDrag = 0f },
                                 onHorizontalDrag = { _, dragAmount ->
                                     scrollDrag += dragAmount
                                     if (scrollDrag < -80f) {
-                                        onRestMinutesScrollDrag(-100f)
+                                        onMinutesScrollDrag(-100f)
                                         scrollDrag = 0f
                                     } else if (scrollDrag > 80f) {
-                                        onRestMinutesScrollDrag(100f)
+                                        onMinutesScrollDrag(100f)
                                         scrollDrag = 0f
                                     }
                                 },
@@ -458,10 +473,10 @@ private fun FrontPageContent(
                 verticalArrangement = Arrangement.Center,
                 modifier = minutesModifier.fillMaxWidth()
             ) {
-                if (uiState.isRestMinutesScrolling && uiState.currentMode == TimerMode.REST) {
+                if (uiState.isMinutesScrolling) {
                     // Show three values: left, centre, right
-                    val prevMinute = (uiState.restMinutes - 1 + 60) % 60
-                    val nextMinute = (uiState.restMinutes + 1) % 60
+                    val prevMinute = uiState.scrollMinutesPrev
+                    val nextMinute = uiState.scrollMinutesNext
 
                     Box(
                         modifier = Modifier.fillMaxWidth(),
@@ -524,9 +539,9 @@ private fun FrontPageContent(
                             }
                         }
                     }
-                    if (uiState.currentMode == TimerMode.REST && !uiState.isTimerRunning) {
+                    if (!uiState.isTimerRunning) {
                         Text(
-                            text = "Swipe to set rest minutes (${uiState.restMinutes})",
+                            text = "Swipe to set ${uiState.scrollHintLabel} minutes (${uiState.scrollMinutes})",
                             fontFamily = NType82FontFamily,
                             fontSize = asp(12),
                             color = QuickSilver,
@@ -605,41 +620,73 @@ private fun FrontPageContent(
                 Row(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    // Every target is a whole number of turns, so the spin can only ever settle on
+                    // the icon's original orientation, and a tap mid-spin extends it counter-
+                    // clockwise instead of jumping.
+                    var restartSpins by remember { mutableIntStateOf(0) }
+                    val restartRotation by animateFloatAsState(
+                        targetValue = restartSpins * -360f,
+                        animationSpec = tween(durationMillis = 600, easing = LinearOutSlowInEasing),
+                        label = "restartSpin"
+                    )
                     RestartIcon(
                         size = adp(36),
                         color = buttonColor,
-                        modifier = Modifier.smoothClick(onClick = onRestart)
+                        rotation = restartRotation,
+                        modifier = Modifier.smoothClick(
+                            onClick = {
+                                restartSpins++
+                                onRestart()
+                            }
+                        )
                     )
                     Spacer(modifier = Modifier.width(adp(16))) // restart ↔ play/pause gap (unchanged)
-                    Box(
-                        modifier = Modifier
-                            .size(adp(50))
-                            .clip(RoundedCornerShape(adp(12)))
-                            .background(buttonColor)
-                            .smoothClick(onClick = onTogglePlayPause),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Crossfade(
-                            targetState = uiState.isTimerRunning,
-                            animationSpec = tween(160),
-                            label = "playPause"
-                        ) { running ->
-                        if (running) {
-                            RoundedPauseIcon(size = adp(36), color = PaperWhite, modifier = Modifier.padding(start = adp(9)))
-                        } else {
-                            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                RoundedPlayIcon(size = adp(36), modifier = Modifier.padding(start = adp(3)))
-                            }
-                        }
+                    PlayPauseMorphButton(
+                        isRunning = uiState.isTimerRunning,
+                        onClick = onTogglePlayPause,
+                        containerColor = buttonColor,
+                        buttonSize = adp(50),
+                        iconSize = adp(30),
+                        iconColor = PaperWhite
+                    )
+                    Spacer(modifier = Modifier.width(adp(19))) // play/pause ↔ skip gap (change this value)
+                    // One linear sweep per tap; the two triangles read it at different phases so the
+                    // highlight crosses the icon left to right and settles unhighlighted at both ends.
+                    var skipTaps by remember { mutableIntStateOf(0) }
+                    val skipPulse = remember { Animatable(0f) }
+                    LaunchedEffect(skipTaps) {
+                        if (skipTaps > 0) {
+                            skipPulse.snapTo(0f)
+                            skipPulse.animateTo(
+                                targetValue = 1f,
+                                animationSpec = tween(durationMillis = 620, easing = LinearEasing)
+                            )
                         }
                     }
-                    Spacer(modifier = Modifier.width(adp(19))) // play/pause ↔ skip gap (change this value)
                     SkipIcon(
                         size = adp(30),
                         color = buttonColor,
-                        modifier = Modifier.smoothClick(onClick = onSkip)
+                        firstHighlight = { highlightBump(skipPulse.value, 0.34f, 0.55f) },
+                        secondHighlight = { highlightBump(skipPulse.value, 0.67f, 0.55f) },
+                        modifier = Modifier.smoothClick(
+                            onClick = {
+                                skipTaps++
+                                onSkip()
+                            }
+                        )
                     )
                 }
+            }
+        }
+
+        // Most-recently-selected first, so switching an activity on lifts it to the top slot and the
+        // one it replaced settles directly beneath it. Held at screen level so that hiding the list
+        // — focus mode, a dialog — doesn't discard the order.
+        var recentTaskOrder by remember { mutableStateOf(emptyList<String>()) }
+        LaunchedEffect(uiState.selectedTaskId) {
+            val selected = uiState.selectedTaskId
+            if (selected != null) {
+                recentTaskOrder = listOf(selected) + recentTaskOrder.filter { it != selected }
             }
         }
 
@@ -653,16 +700,42 @@ private fun FrontPageContent(
                 Spacer(modifier = Modifier.height(adp(17))) // ← always 53dp gap
 
                 if (uiState.showTaskList) {
+                    val selectedId = uiState.selectedTaskId
+                    // Leading with the selected id keeps the top slot correct even when the
+                    // selection changes by some path other than a tap on this list.
+                    val displayOrder = remember(uiState.tasks, selectedId, recentTaskOrder) {
+                        (listOfNotNull(selectedId) + recentTaskOrder + uiState.tasks.map { it.id })
+                            .distinct()
+                            .filter { id -> uiState.tasks.any { it.id == id } }
+                    }
+                    // Rows are a fixed height with a fixed spacer, so a slot change is an exact
+                    // multiple of this pitch.
+                    val rowPitchPx = with(LocalDensity.current) { (adp(56) + adp(3)).toPx() }
+
                     uiState.tasks.forEachIndexed { index, task ->
                         key(task.id) {
-                        val isFirst = index == 0
+                        val targetIndex = displayOrder.indexOf(task.id).takeIf { it >= 0 } ?: index
+                        val isFirst = targetIndex == 0
+                        // Rows stay in their natural composition order and slide to their assigned
+                        // slot. offset is a layout modifier, so taps follow the card as it moves.
+                        val slideY by animateFloatAsState(
+                            targetValue = rowPitchPx * (targetIndex - index),
+                            animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                            label = "taskSlide"
+                        )
+                        val topCorner by animateDpAsState(
+                            targetValue = if (isFirst) adp(19) else adp(4),
+                            animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                            label = "taskTopCorner"
+                        )
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .offset { IntOffset(0, slideY.roundToInt()) }
                                 .clip(
                                     RoundedCornerShape(
-                                        topStart = if (isFirst) adp(19) else adp(4),
-                                        topEnd = if (isFirst) adp(19) else adp(4),
+                                        topStart = topCorner,
+                                        topEnd = topCorner,
                                         bottomStart = adp(4),
                                         bottomEnd = adp(4)
                                     )
@@ -1063,12 +1136,10 @@ private fun TaskDialog(
     var iconSvg by remember(editingTask) {
         mutableStateOf(editingTask?.iconSvg)
     }
-    var workMinutes by remember(editingTask) {
-        mutableStateOf(((editingTask?.workDuration ?: 30 * 60) / 60).toFloat())
-    }
-    var breakMinutes by remember(editingTask) {
-        mutableStateOf(((editingTask?.breakDuration ?: 5 * 60) / 60).toFloat())
-    }
+    // Durations are set by double-tapping the timer on the front page, so they are only carried
+    // through this dialog unchanged.
+    val workMinutes = (editingTask?.workDuration ?: 30 * 60) / 60
+    val breakMinutes = (editingTask?.breakDuration ?: 5 * 60) / 60
     var totalSets by remember(editingTask) {
         mutableStateOf((editingTask?.totalSets ?: 4).toFloat())
     }
@@ -1089,7 +1160,7 @@ private fun TaskDialog(
         containerColor = Color(0xFF1E1E1E),
         shape = RoundedCornerShape(adp(17)),
         modifier = Modifier
-            .size(width = adp(300), height = adp(500)),
+            .size(width = adp(300), height = adp(310)),
         properties = DialogProperties(usePlatformDefaultWidth = false),
         text = {
             Column(
@@ -1131,45 +1202,6 @@ private fun TaskDialog(
                         unfocusedContainerColor = Color(0xFF1E1E1E)
                     ),
                     shape = RoundedCornerShape(adp(8))
-                )
-
-                Spacer(modifier = Modifier.height(adp(17)))
-
-                Text(
-                    text = "Activity Duration",
-                    fontFamily = NType82FontFamily,
-                    fontSize = asp(17),
-                    color = PaperWhite,
-                    modifier = Modifier.padding(bottom = adp(8), start = adp(16))
-                )
-                Spacer(modifier = Modifier.height(adp(5)))
-                SliderWithIntervals(
-                    value = workMinutes,
-                    onValueChange = { workMinutes = it },
-                    valueRange = 0f..59f,
-                    steps = 13,
-                    intervals = listOf(0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 59),
-                    modifier = Modifier.padding(start = adp(16), end = adp(16))
-                )
-
-                Spacer(modifier = Modifier.height(adp(17)))
-
-                Text(
-                    text = "Break",
-                    fontFamily = NType82FontFamily,
-                    fontSize = asp(17),
-                    color = PaperWhite,
-                    modifier = Modifier.padding(bottom = adp(8), start = adp(16))
-                )
-
-                Spacer(modifier = Modifier.height(adp(5)))
-                SliderWithIntervals(
-                    value = breakMinutes,
-                    onValueChange = { breakMinutes = it },
-                    valueRange = 0f..59f,
-                    steps = 58,
-                    intervals = listOf(0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 59),
-                    modifier = Modifier.padding(start = adp(16), end = adp(16))
                 )
 
                 Spacer(modifier = Modifier.height(adp(17)))
@@ -1238,8 +1270,8 @@ private fun TaskDialog(
                                 onSave(
                                     name.trim(),
                                     iconSvg,
-                                    workMinutes.toInt().coerceAtLeast(1),
-                                    breakMinutes.toInt().coerceAtLeast(1),
+                                    workMinutes.coerceAtLeast(1),
+                                    breakMinutes.coerceAtLeast(1),
                                     totalSets.toInt().coerceIn(1, 10)
                                 )
                             }
@@ -1270,8 +1302,8 @@ private fun TaskDialog(
                                     onSave(
                                         name.trim(),
                                         iconSvg,
-                                        workMinutes.toInt().coerceAtLeast(1),
-                                        breakMinutes.toInt().coerceAtLeast(1),
+                                        workMinutes.coerceAtLeast(1),
+                                        breakMinutes.coerceAtLeast(1),
                                         totalSets.toInt().coerceIn(1, 10)
                                     )
                                 }
@@ -1674,100 +1706,19 @@ private fun SliderWithIntervals(
 }
 
 @Composable
-private fun RoundedPlayIcon(
-    size: Dp? = null,
-    color: Color = PaperWhite,
-    modifier: Modifier = Modifier
-) {
-    val iconSize = size ?: adp(36)
-    androidx.compose.foundation.Canvas(
-        modifier = modifier.size(width = iconSize * 0.8f, height = iconSize)
-    ) {
-        val path = androidx.compose.ui.graphics.Path()
-        val w = this.size.width
-        val h = this.size.height
-        val r = w * 0.1f
-
-        val tipRadius = w * 0.1f // controls right tip roundness
-        val leftRadius = w * 0.25f // controls left corners roundness
-
-        path.moveTo(leftRadius, leftRadius * 0.5f)
-
-// Line to right tip-top
-        path.lineTo(w - tipRadius, h / 2f - tipRadius)
-// Round the right tip
-        path.quadraticBezierTo(
-            w, h / 2f,
-            w - tipRadius, h / 2f + tipRadius
-        )
-
-// Line to bottom left
-        path.lineTo(leftRadius, h - leftRadius * 0.5f)
-// Round bottom left corner
-        path.quadraticBezierTo(
-            0f, h,
-            0f, h - leftRadius
-        )
-
-// Line to top left
-        path.lineTo(0f, leftRadius)
-// Round top left corner
-        path.quadraticBezierTo(
-            0f, 0f,
-            leftRadius, leftRadius * 0.5f
-        )
-
-        path.close()
-
-        drawPath(path = path, color = color)
-    }
-}
-
-@Composable
-private fun RoundedPauseIcon(
-    size: Dp? = null,
-    color: Color = PaperWhite,
-    modifier: Modifier = Modifier
-) {
-    val iconSize = size ?: adp(36)
-    androidx.compose.foundation.Canvas(
-        modifier = modifier.size(iconSize)
-    ) {
-        val w = this.size.width
-        val h = this.size.height
-        val barWidth = w * 0.28f
-        val cornerRadius = w * 0.15f
-        val gap = w * 0.18f
-
-        drawRoundRect(
-            color = color,
-            topLeft = androidx.compose.ui.geometry.Offset(0f, 0f),
-            size = androidx.compose.ui.geometry.Size(barWidth, h),
-            cornerRadius = androidx.compose.ui.geometry.CornerRadius(
-                cornerRadius, cornerRadius
-            )
-        )
-
-        drawRoundRect(
-            color = color,
-            topLeft = androidx.compose.ui.geometry.Offset(barWidth + gap, 0f),
-            size = androidx.compose.ui.geometry.Size(barWidth, h),
-            cornerRadius = androidx.compose.ui.geometry.CornerRadius(
-                cornerRadius, cornerRadius
-            )
-        )
-    }
-}
-
-@Composable
 private fun RestartIcon(
     size: Dp? = null,
     color: Color,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    rotation: Float = 0f
 ) {
     val iconSize = size ?: adp(32)
     Canvas(
-        modifier = modifier.size(iconSize)
+        // The glyph's circle is centred in the canvas, so the layer's default centre pivot is
+        // already the icon's own centre.
+        modifier = modifier
+            .size(iconSize)
+            .graphicsLayer { rotationZ = rotation }
     ) {
         val w = this.size.width
         val h = this.size.height
@@ -1860,7 +1811,11 @@ private fun RestartIcon(
 private fun SkipIcon(
     size: Dp? = null,
     color: Color,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    highlightColor: Color = PaperWhite,
+    // Read in the draw phase so the pulse never triggers recomposition of the buttons row.
+    firstHighlight: () -> Float = { 0f },
+    secondHighlight: () -> Float = { 0f }
 ) {
     val iconSize = size ?: adp(32)
     androidx.compose.foundation.Canvas(
@@ -1925,10 +1880,23 @@ private fun SkipIcon(
         )
         secondTriangle.close()
 
-        // Draw both triangles
-        drawPath(firstTriangle, color)
-        drawPath(secondTriangle, color)
+        // Draw both triangles. At rest both highlights are 0, so lerp returns `color` unchanged.
+        drawPath(firstTriangle, lerp(color, highlightColor, firstHighlight()))
+        drawPath(secondTriangle, lerp(color, highlightColor, secondHighlight()))
     }
+}
+
+/** Peak blend toward the highlight colour, matching the reference's partial rather than full shift. */
+private const val SKIP_HIGHLIGHT_PEAK = 0.65f
+
+/**
+ * A smooth 0 → 1 → 0 bump [width] wide centred on [centre], over a 0..1 timeline. Both triangles
+ * derive their highlight from one progress this way, so their peaks and the overlap between them
+ * stay fixed relative to each other.
+ */
+private fun highlightBump(progress: Float, centre: Float, width: Float): Float {
+    val x = (progress - (centre - width / 2f)) / width
+    return if (x <= 0f || x >= 1f) 0f else sin(PI * x).toFloat() * SKIP_HIGHLIGHT_PEAK
 }
 
 @Preview(
@@ -1942,8 +1910,6 @@ private fun SkipIcon(
 private fun TaskDialogPreview() {
     var name by remember { mutableStateOf("") }
     var iconSvg by remember { mutableStateOf<String?>(null) }
-    var workMinutes by remember { mutableStateOf(30f) }
-    var breakMinutes by remember { mutableStateOf(5f) }
     var totalSets by remember { mutableStateOf(4f) }
 
     NothingPomodoroTheme {
@@ -1985,40 +1951,6 @@ private fun TaskDialogPreview() {
                         unfocusedContainerColor = Color(0xFF1E1E1E)
                     ),
                     shape = RoundedCornerShape(adp(8))
-                )
-
-                Spacer(modifier = Modifier.height(adp(16)))
-
-                Text(
-                    text = "Activity Duration",
-                    fontFamily = NType82FontFamily,
-                    fontSize = asp(17),
-                    color = PaperWhite,
-                    modifier = Modifier.padding(bottom = adp(8))
-                )
-                SliderWithIntervals(
-                    value = workMinutes,
-                    onValueChange = { workMinutes = it },
-                    valueRange = 0f..59f,
-                    steps = 58,
-                    intervals = listOf(0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 59)
-                )
-
-                Spacer(modifier = Modifier.height(adp(16)))
-
-                Text(
-                    text = "Break",
-                    fontFamily = NType82FontFamily,
-                    fontSize = asp(17),
-                    color = PaperWhite,
-                    modifier = Modifier.padding(bottom = adp(8))
-                )
-                SliderWithIntervals(
-                    value = breakMinutes,
-                    onValueChange = { breakMinutes = it },
-                    valueRange = 0f..59f,
-                    steps = 58,
-                    intervals = listOf(0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 59)
                 )
 
                 Spacer(modifier = Modifier.height(adp(16)))
@@ -2117,7 +2049,7 @@ private fun FrontPageScreenPreview() {
                 onPillSwipeLeft = {},
                 onPillSwipeRight = {},
                 onMinutesDoubleTap = {},
-                onRestMinutesScrollDrag = {},
+                onMinutesScrollDrag = {},
                 onResetAfterCompletion = {},
                 onSetAodVisible = {}
             )

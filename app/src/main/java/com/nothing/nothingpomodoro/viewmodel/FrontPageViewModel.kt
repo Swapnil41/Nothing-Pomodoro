@@ -50,7 +50,7 @@ data class FrontPageUiState(
     val keepScreenAwake: Boolean = false,
     val alwaysOnDisplay: Boolean = false,
     val isFocusMode: Boolean = false,
-    val isRestMinutesScrolling: Boolean = false,
+    val isMinutesScrolling: Boolean = false,
     val previousModeBeforeRest: TimerMode = TimerMode.ACTIVITY,
     val showTaskDialog: Boolean = false,
     val editingTaskId: String? = null,
@@ -75,6 +75,32 @@ data class FrontPageUiState(
             TimerMode.ACTIVITY -> "Activity"
             TimerMode.SHORT_BREAK -> "Break"
             TimerMode.REST -> "Rest"
+        }
+
+    /** Activity and break durations live on the task, so there is nothing to edit without one. */
+    val canScrollMinutes: Boolean
+        get() = !isTimerRunning && selectedTask != null
+
+    /** Minutes the picker is currently showing, for whichever mode owns the value. */
+    val scrollMinutes: Int
+        get() = when (currentMode) {
+            TimerMode.ACTIVITY -> (selectedTask?.workDuration ?: 30 * 60) / 60
+            TimerMode.SHORT_BREAK -> (selectedTask?.breakDuration ?: 5 * 60) / 60
+            TimerMode.REST -> restMinutes
+        }
+
+    /** Neighbouring values shown either side of the picker, cycling 1..59 like the picker does. */
+    val scrollMinutesPrev: Int
+        get() = if (scrollMinutes <= 1) 59 else scrollMinutes - 1
+
+    val scrollMinutesNext: Int
+        get() = if (scrollMinutes >= 59) 1 else scrollMinutes + 1
+
+    val scrollHintLabel: String
+        get() = when (currentMode) {
+            TimerMode.ACTIVITY -> "activity"
+            TimerMode.SHORT_BREAK -> "break"
+            TimerMode.REST -> "rest"
         }
 }
 
@@ -194,7 +220,7 @@ class FrontPageViewModel(private val context: Context) : ViewModel() {
         val freshDuration = when (currentMode) {
             TimerMode.ACTIVITY -> selectedTask?.workDuration ?: 30 * 60
             TimerMode.SHORT_BREAK -> selectedTask?.breakDuration ?: 5 * 60
-            TimerMode.REST -> 5 * 60
+            TimerMode.REST -> selectedTask?.restDuration ?: 5 * 60
         }
         
         // Update UI state with restored data and fresh timer
@@ -207,8 +233,11 @@ class FrontPageViewModel(private val context: Context) : ViewModel() {
                 isTimerRunning = false,
                 isTimerPaused = false,
                 allSetsComplete = false,
+                isMinutesScrolling = false,
                 timerMinutes = freshDuration / 60,
-                timerSeconds = freshDuration % 60
+                timerSeconds = freshDuration % 60,
+                restMinutes = (selectedTask?.restDuration ?: 5 * 60) / 60,
+                restSeconds = 0
             )
         }
         
@@ -265,7 +294,9 @@ class FrontPageViewModel(private val context: Context) : ViewModel() {
                 tasks = tasks,
                 selectedTaskId = selected?.id,
                 timerMinutes = (selected?.workDuration ?: 30 * 60) / 60,
-                timerSeconds = (selected?.workDuration ?: 30 * 60) % 60
+                timerSeconds = (selected?.workDuration ?: 30 * 60) % 60,
+                restMinutes = (selected?.restDuration ?: 5 * 60) / 60,
+                restSeconds = 0
             )
         }
     }
@@ -496,7 +527,7 @@ class FrontPageViewModel(private val context: Context) : ViewModel() {
         }
 
         if (state.currentMode == TimerMode.REST) {
-            _uiState.update { it.copy(isRestMinutesScrolling = false) }
+            _uiState.update { it.copy(isMinutesScrolling = false) }
             startReminderPlayed = false
             startReminderSecondsPlayed.clear()
             isInStartReminderPeriod = false
@@ -511,7 +542,8 @@ class FrontPageViewModel(private val context: Context) : ViewModel() {
                 it.copy(
                     isTimerPaused = false,
                     isFocusMode = false,
-                    allSetsComplete = false
+                    allSetsComplete = false,
+                    isMinutesScrolling = false
                 )
             }
             startCountdown(isResume = true)
@@ -587,9 +619,10 @@ class FrontPageViewModel(private val context: Context) : ViewModel() {
                 isTimerPaused = false,
                 isFocusMode = false,
                 allSetsComplete = false,
+                isMinutesScrolling = false,
                 timerMinutes = resetTask.workDuration / 60,
                 timerSeconds = resetTask.workDuration % 60,
-                restMinutes = 0,
+                restMinutes = resetTask.restDuration / 60,
                 restSeconds = 0
             )
         }
@@ -623,8 +656,8 @@ class FrontPageViewModel(private val context: Context) : ViewModel() {
         startReminderSecondsPlayed.clear()
         isInStartReminderPeriod = false
         isInEndReminderPeriod = false
-        // If restMinutes is 0, default to 5 minutes, otherwise use the saved value
-        val restDuration = if (state.restMinutes == 0) 5 * 60 else state.restMinutes * 60
+        // Each task remembers its own rest length; fall back to 5 minutes when none is selected.
+        val restDuration = state.selectedTask?.restDuration ?: 5 * 60
         timeLeftSeconds = restDuration
         initialDuration = restDuration
 
@@ -634,6 +667,7 @@ class FrontPageViewModel(private val context: Context) : ViewModel() {
                 currentMode = TimerMode.REST,
                 isTimerRunning = false,
                 isTimerPaused = false,
+                isMinutesScrolling = false,
                 timerMinutes = restDuration / 60,
                 timerSeconds = restDuration % 60,
                 restMinutes = restDuration / 60,
@@ -659,49 +693,58 @@ class FrontPageViewModel(private val context: Context) : ViewModel() {
                 isTimerPaused = false,
                 timerMinutes = duration / 60,
                 timerSeconds = duration % 60,
-                isRestMinutesScrolling = false
+                isMinutesScrolling = false
             )
         }
     }
 
     fun onMinutesDoubleTap() {
-        val state = _uiState.value
-        if (state.currentMode != TimerMode.REST || state.isTimerRunning) return
-        _uiState.update { it.copy(isRestMinutesScrolling = !it.isRestMinutesScrolling) }
+        if (!_uiState.value.canScrollMinutes) return
+        _uiState.update { it.copy(isMinutesScrolling = !it.isMinutesScrolling) }
     }
 
-    fun adjustRestMinutes(delta: Int) {
-        _uiState.update { state ->
-            val newMinutes = (state.restMinutes + delta + 60) % 60
-            val newDuration = newMinutes * 60
-            if (state.currentMode == TimerMode.REST && !state.isTimerRunning) {
-                timeLeftSeconds = newDuration
+    /**
+     * Cycles [current] through 1..59. Zero is excluded because every mode now writes its value to
+     * [Task], which rejects a duration below one second.
+     */
+    private fun wrapMinutes(current: Int, delta: Int): Int =
+        ((current.coerceIn(1, 59) - 1 + delta + 59) % 59) + 1
+
+    fun adjustScrollMinutes(delta: Int) {
+        val state = _uiState.value
+        if (!state.canScrollMinutes) return
+        val task = state.selectedTask ?: return
+
+        val newMinutes = wrapMinutes(state.scrollMinutes, delta)
+        val newDuration = newMinutes * 60
+        timeLeftSeconds = newDuration
+        initialDuration = newDuration
+
+        updateTask(
+            when (state.currentMode) {
+                TimerMode.ACTIVITY -> task.copy(workDuration = newDuration)
+                TimerMode.SHORT_BREAK -> task.copy(breakDuration = newDuration)
+                TimerMode.REST -> task.copy(restDuration = newDuration)
             }
-            state.copy(
-                restMinutes = newMinutes,
-                restSeconds = 0,
-                timerMinutes = if (state.currentMode == TimerMode.REST && !state.isTimerRunning) {
-                    newMinutes
-                } else {
-                    state.timerMinutes
-                },
-                timerSeconds = if (state.currentMode == TimerMode.REST && !state.isTimerRunning) {
-                    0
-                } else {
-                    state.timerSeconds
-                }
+        )
+        _uiState.update {
+            it.copy(
+                timerMinutes = newMinutes,
+                timerSeconds = 0,
+                restMinutes = if (it.currentMode == TimerMode.REST) newMinutes else it.restMinutes,
+                restSeconds = if (it.currentMode == TimerMode.REST) 0 else it.restSeconds
             )
         }
     }
 
-    fun onRestMinutesScrollDrag(totalDrag: Float) {
-        if (!_uiState.value.isRestMinutesScrolling) return
+    fun onMinutesScrollDrag(totalDrag: Float) {
+        if (!_uiState.value.isMinutesScrolling) return
         when {
             totalDrag < -80f -> {
-                adjustRestMinutes(1)
+                adjustScrollMinutes(1)
             }
             totalDrag > 80f -> {
-                adjustRestMinutes(-1)
+                adjustScrollMinutes(-1)
             }
         }
     }
@@ -916,7 +959,8 @@ class FrontPageViewModel(private val context: Context) : ViewModel() {
                 timerMinutes = task.breakDuration / 60,
                 timerSeconds = task.breakDuration % 60,
                 isTimerRunning = false,
-                isTimerPaused = false
+                isTimerPaused = false,
+                isMinutesScrolling = false
             )
         }
         if (autoStart) startCountdown()
@@ -950,6 +994,7 @@ class FrontPageViewModel(private val context: Context) : ViewModel() {
                 isTimerRunning = false,
                 isTimerPaused = false,
                 allSetsComplete = false,
+                isMinutesScrolling = false,
                 currentSet = nextSet
             )
         }
@@ -974,9 +1019,9 @@ class FrontPageViewModel(private val context: Context) : ViewModel() {
         _uiState.update {
             it.copy(
                 currentMode = TimerMode.ACTIVITY,
-                restMinutes = 0,
+                restMinutes = (resetTask?.restDuration ?: 5 * 60) / 60,
                 restSeconds = 0,
-                isRestMinutesScrolling = false,
+                isMinutesScrolling = false,
                 allSetsComplete = false,
                 timerMinutes = duration / 60,
                 timerSeconds = duration % 60,
@@ -1065,7 +1110,10 @@ class FrontPageViewModel(private val context: Context) : ViewModel() {
                 timerMinutes = resetTask.workDuration / 60,
                 timerSeconds = resetTask.workDuration % 60,
                 allSetsComplete = false,
-                isTimerRunning = false
+                isTimerRunning = false,
+                isMinutesScrolling = false,
+                restMinutes = resetTask.restDuration / 60,
+                restSeconds = 0
             )
         }
     }
