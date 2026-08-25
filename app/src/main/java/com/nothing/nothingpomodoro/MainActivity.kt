@@ -1,6 +1,8 @@
 package com.nothing.nothingpomodoro
 
+import android.Manifest
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.util.Log
 import androidx.activity.ComponentActivity
@@ -12,6 +14,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import coil.ImageLoader
 import coil.decode.SvgDecoder
+import com.nothing.nothingpomodoro.notification.TimerNotificationPublisher
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -26,6 +29,15 @@ class MainActivity : ComponentActivity() {
     private var audioResultCallback by mutableStateOf<((Uri?) -> Unit)?>(null)
     private var importedBackupUri by mutableStateOf<Uri?>(null)
     private var exportBackupUri by mutableStateOf<Uri?>(null)
+    private var afterNotificationPermission by mutableStateOf<(() -> Unit)?>(null)
+
+    private val notificationPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) {
+        TimerNotificationPublisher.markPermissionAsked(this)
+        afterNotificationPermission?.invoke()
+        afterNotificationPermission = null
+    }
 
     private val pickSvgLauncher = registerForActivityResult(
         ActivityResultContracts.OpenDocument()
@@ -99,7 +111,20 @@ class MainActivity : ComponentActivity() {
                 getImportedBackupUri = { importedBackupUri },
                 clearImportedBackupUri = { importedBackupUri = null },
                 getExportBackupUri = { exportBackupUri },
-                clearExportBackupUri = { exportBackupUri = null }
+                clearExportBackupUri = { exportBackupUri = null },
+                onEnsureNotificationPermission = { then ->
+                    if (TimerNotificationPublisher.needsPermissionPrompt(this)) {
+                        TimerNotificationPublisher.markPermissionAsked(this)
+                        afterNotificationPermission = then
+                        if (Build.VERSION.SDK_INT >= 33) {
+                            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        } else {
+                            then()
+                        }
+                    } else {
+                        then()
+                    }
+                }
             )
         }
     }

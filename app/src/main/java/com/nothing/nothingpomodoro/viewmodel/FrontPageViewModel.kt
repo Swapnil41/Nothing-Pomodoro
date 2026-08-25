@@ -16,6 +16,8 @@ import com.nothing.nothingpomodoro.data.repository.SessionRepository
 import com.nothing.nothingpomodoro.model.SessionRecord
 import com.nothing.nothingpomodoro.model.Task
 import com.nothing.nothingpomodoro.model.TimerMode
+import com.nothing.nothingpomodoro.notification.TimerNotificationModel
+import com.nothing.nothingpomodoro.notification.TimerNotificationPublisher
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.UUID
@@ -570,6 +572,7 @@ class FrontPageViewModel(private val context: Context) : ViewModel() {
                 isAodVisible = false
             )
         }
+        publishTimerNotification()
     }
 
     fun skip() {
@@ -593,6 +596,7 @@ class FrontPageViewModel(private val context: Context) : ViewModel() {
                 exitRestToFreshActivity()
             }
         }
+        publishTimerNotification()
     }
 
     fun selectTask(taskId: String) {
@@ -896,6 +900,7 @@ class FrontPageViewModel(private val context: Context) : ViewModel() {
         if (!beepSound || startReminderPlayed) {
             syncBackgroundMusicPlayback()
         }
+        publishTimerNotification()
     }
 
     private fun stopCountdown(paused: Boolean) {
@@ -912,6 +917,7 @@ class FrontPageViewModel(private val context: Context) : ViewModel() {
                 isTimerPaused = paused
             )
         }
+        publishTimerNotification()
     }
 
     private fun onTimerCompleted() {
@@ -1177,6 +1183,29 @@ class FrontPageViewModel(private val context: Context) : ViewModel() {
                 timerSeconds = timeLeftSeconds % 60
             )
         }
+        publishTimerNotification()
+    }
+
+    private fun publishTimerNotification() {
+        val state = _uiState.value
+        val task = state.selectedTask
+        TimerNotificationPublisher.publish(
+            context.applicationContext,
+            TimerNotificationModel(
+                visible = state.isTimerRunning || state.isTimerPaused,
+                running = state.isTimerRunning,
+                activityName = task?.name ?: "Rest",
+                activityIconSvg = task?.iconSvg,
+                modeLabel = state.pillLabel,
+                sessionLabel = when {
+                    state.currentMode == TimerMode.REST -> null
+                    state.allSetsComplete -> "All sets complete"
+                    else -> "${state.currentSet}/${task?.totalSets ?: 1}"
+                },
+                remainingSeconds = timeLeftSeconds,
+                totalSeconds = initialDuration.coerceAtLeast(1)
+            )
+        )
     }
 
     override fun onCleared() {
