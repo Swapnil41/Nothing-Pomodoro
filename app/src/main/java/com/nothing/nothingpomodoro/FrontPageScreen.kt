@@ -176,6 +176,7 @@ fun FrontPageScreen(
     getSelectedIconUri: () -> Uri? = { null },
     clearSelectedIconUri: () -> Unit = {},
     imageLoader: ImageLoader? = null,
+    onEnsureNotificationPermission: (onGrantedOrSkipped: () -> Unit) -> Unit = { it() },
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -206,7 +207,13 @@ fun FrontPageScreen(
         onNavigateToSettings = onNavigateToSettings,
         onDashboardIconPositioned = onDashboardIconPositioned,
         onSettingsIconPositioned = onSettingsIconPositioned,
-        onTogglePlayPause = viewModel::togglePlayPause,
+        onTogglePlayPause = {
+            if (uiState.isTimerRunning) {
+                viewModel.togglePlayPause()
+            } else {
+                onEnsureNotificationPermission { viewModel.togglePlayPause() }
+            }
+        },
         onRestart = viewModel::restart,
         onSkip = viewModel::skip,
         onSelectTask = viewModel::selectTask,

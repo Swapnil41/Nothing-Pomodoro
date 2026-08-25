@@ -1,0 +1,61 @@
+package com.nothing.nothingpomodoro.notification
+
+import android.app.Service
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.os.Build
+import android.os.IBinder
+
+class TimerNotificationService : Service() {
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            ACTION_DETACH -> {
+                if (Build.VERSION.SDK_INT >= 24) {
+                    stopForeground(STOP_FOREGROUND_DETACH)
+                } else {
+                    @Suppress("DEPRECATION")
+                    stopForeground(false)
+                }
+                stopSelf()
+                return START_NOT_STICKY
+            }
+            ACTION_STOP -> {
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf()
+                return START_NOT_STICKY
+            }
+        }
+        val notification = TimerNotificationPublisher.latestNotification
+            ?: TimerNotificationRenderer.buildNotification(
+                this,
+                TimerNotificationModel(
+                    visible = true,
+                    running = true,
+                    activityName = "Timer",
+                    activityIconSvg = null,
+                    modeLabel = "Activity",
+                    sessionLabel = null,
+                    remainingSeconds = 0,
+                    totalSeconds = 1
+                )
+            )
+        if (Build.VERSION.SDK_INT >= 34) {
+            startForeground(
+                TimerNotificationPublisher.NOTIFICATION_ID,
+                notification,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+            )
+        } else {
+            startForeground(TimerNotificationPublisher.NOTIFICATION_ID, notification)
+        }
+        return START_STICKY
+    }
+
+    companion object {
+        const val ACTION_SHOW = "com.nothing.nothingpomodoro.timer.SHOW"
+        const val ACTION_DETACH = "com.nothing.nothingpomodoro.timer.DETACH"
+        const val ACTION_STOP = "com.nothing.nothingpomodoro.timer.STOP"
+    }
+}
