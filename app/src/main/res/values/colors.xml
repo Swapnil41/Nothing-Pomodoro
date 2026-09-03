@@ -7,5 +7,15 @@
     <color name="teal_700">#FF018786</color>
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
-    <color name="launcher_background">#FF1B1B1B</color>
+
+    <!-- Launcher icon: light system theme (API 26–33 fallback shades). -->
+    <color name="launcher_background">#FFF1F1F1</color>
+    <color name="launcher_foreground">@android:color/primary_text_light</color>
+    <color name="launcher_accent_red">#FFD71921</color>
+
+    <!-- Fixed light/dark launcher aliases (not uiMode-qualified). -->
+    <color name="launcher_light_background">#FFF1F1F1</color>
+    <color name="launcher_light_foreground">#FF1B1B1B</color>
+    <color name="launcher_dark_background">#FF1B1B1B</color>
+    <color name="launcher_dark_foreground">#FFFEFEFE</color>
 </resources>

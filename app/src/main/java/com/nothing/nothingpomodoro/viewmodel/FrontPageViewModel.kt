@@ -6,7 +6,6 @@ import android.media.MediaPlayer
 import android.media.SoundPool
 import android.os.VibrationEffect
 import android.os.Vibrator
-import android.os.Build
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -37,6 +36,10 @@ private const val TAG = "NothingPomodoro"
 /** Sessions for rest time when no task is selected (not shown in the task list). */
 private const val REST_SESSION_TASK_ID = "__rest__"
 
+/** HUM preset haptic rhythm (~922 ms total): strong pulse, silence, short tail. */
+private val HUM_REMINDER_HAPTIC_TIMINGS_MS = longArrayOf(0, 730, 189, 3)
+private val HUM_REMINDER_HAPTIC_AMPLITUDES = intArrayOf(0, 95, 0, 4)
+
 data class FrontPageUiState(
     val tasks: List<Task> = emptyList(),
     val selectedTaskId: String? = null,
@@ -46,7 +49,6 @@ data class FrontPageUiState(
     val timerSeconds: Int = 0,
     val isTimerRunning: Boolean = false,
     val isTimerPaused: Boolean = false,
-    val isGlyphEnabled: Boolean = false,
     val restMinutes: Int = 0,
     val restSeconds: Int = 0,
     val keepScreenAwake: Boolean = false,
@@ -318,6 +320,7 @@ class FrontPageViewModel(private val context: Context) : ViewModel() {
     private var backgroundMediaPlayer: MediaPlayer? = null
     private var backgroundMediaPlayerUri: String? = null
     private var backgroundMusicPausedForTimer: Boolean = false
+    private var timerNotificationVisible: Boolean = false
 
     private fun audioUriForCurrentMode(): String? {
         if (!backgroundMusicEnabled) return null
@@ -403,6 +406,7 @@ class FrontPageViewModel(private val context: Context) : ViewModel() {
 
     private fun playDefaultReminderAudio(resourceId: Int, repeatCount: Int = 3) {
         audioPlaybackJob?.cancel()
+        stopReminderVibration()
         currentMediaPlayer?.release()
         currentMediaPlayer = null
         
@@ -460,8 +464,17 @@ class FrontPageViewModel(private val context: Context) : ViewModel() {
     private fun stopAudioPlayback() {
         audioPlaybackJob?.cancel()
         audioPlaybackJob = null
+        stopReminderVibration()
         currentMediaPlayer?.release()
         currentMediaPlayer = null
+    }
+
+    private fun stopReminderVibration() {
+        try {
+            vibrator?.cancel()
+        } catch (e: Exception) {
+            Log.e(TAG, "Error cancelling reminder vibration: ${e.message}")
+        }
     }
 
     private fun playReminderVibration() {
@@ -472,17 +485,13 @@ class FrontPageViewModel(private val context: Context) : ViewModel() {
 
         Log.d(TAG, "VIBRATE CALLED")
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            vibrator.vibrate(
-                VibrationEffect.createOneShot(
-                    200,
-                    255
-                )
+        vibrator.vibrate(
+            VibrationEffect.createWaveform(
+                HUM_REMINDER_HAPTIC_TIMINGS_MS,
+                HUM_REMINDER_HAPTIC_AMPLITUDES,
+                -1
             )
-        } else {
-            @Suppress("DEPRECATION")
-            vibrator.vibrate(200)
-        }
+        )
     }
 
     init {
@@ -550,6 +559,25 @@ class FrontPageViewModel(private val context: Context) : ViewModel() {
             }
             startCountdown(isResume = true)
         }
+    }
+
+    private fun currentTimerNotificationModel(): TimerNotificationModel {
+        val state = _uiState.value
+        val task = state.selectedTask
+        return TimerNotificationModel(
+            visible = true,
+            running = state.isTimerRunning,
+            activityName = task?.name ?: "Rest",
+            activityIconSvg = task?.iconSvg,
+            modeLabel = state.pillLabel,
+            sessionLabel = when {
+                state.currentMode == TimerMode.REST -> null
+                state.allSetsComplete -> "All sets complete"
+                else -> "${state.currentSet}/${task?.totalSets ?: 1}"
+            },
+            remainingSeconds = timeLeftSeconds,
+            totalSeconds = initialDuration.coerceAtLeast(1)
+        )
     }
 
     fun restart() {
@@ -630,10 +658,9 @@ class FrontPageViewModel(private val context: Context) : ViewModel() {
                 restSeconds = 0
             )
         }
-    }
-
-    fun setGlyphEnabled(enabled: Boolean) {
-        _uiState.update { it.copy(isGlyphEnabled = enabled) }
+        if (timerNotificationVisible) {
+            publishTimerNotification()
+        }
     }
 
     fun setKeepScreenAwake(enabled: Boolean) {
@@ -678,6 +705,9 @@ class FrontPageViewModel(private val context: Context) : ViewModel() {
                 restSeconds = 0
             )
         }
+        if (timerNotificationVisible) {
+            publishTimerNotification()
+        }
     }
 
     fun onPillSwipeRight() {
@@ -699,6 +729,9 @@ class FrontPageViewModel(private val context: Context) : ViewModel() {
                 timerSeconds = duration % 60,
                 isMinutesScrolling = false
             )
+        }
+        if (timerNotificationVisible) {
+            publishTimerNotification()
         }
     }
 
@@ -738,6 +771,9 @@ class FrontPageViewModel(private val context: Context) : ViewModel() {
                 restMinutes = if (it.currentMode == TimerMode.REST) newMinutes else it.restMinutes,
                 restSeconds = if (it.currentMode == TimerMode.REST) 0 else it.restSeconds
             )
+        }
+        if (timerNotificationVisible) {
+            publishTimerNotification()
         }
     }
 
@@ -877,8 +913,9 @@ class FrontPageViewModel(private val context: Context) : ViewModel() {
         persistWorkspace()
     }
 
-    private fun startCountdown(isResume: Boolean = false) {
+    private fun startCountdown(isResume: Boolean = false, publishNotification: Boolean = true) {
         timerJob?.cancel()
+        timerNotificationVisible = true
         _uiState.update { it.copy(isTimerRunning = true, isTimerPaused = false) }
         
         // Reset reminder period flags only when starting a new timer session, not when resuming
@@ -900,10 +937,12 @@ class FrontPageViewModel(private val context: Context) : ViewModel() {
         if (!beepSound || startReminderPlayed) {
             syncBackgroundMusicPlayback()
         }
-        publishTimerNotification()
+        if (publishNotification) {
+            publishTimerNotification()
+        }
     }
 
-    private fun stopCountdown(paused: Boolean) {
+    private fun stopCountdown(paused: Boolean, publishNotification: Boolean = true) {
         timerJob?.cancel()
         stopAudioPlayback()
         if (paused) {
@@ -917,7 +956,9 @@ class FrontPageViewModel(private val context: Context) : ViewModel() {
                 isTimerPaused = paused
             )
         }
-        publishTimerNotification()
+        if (publishNotification) {
+            publishTimerNotification()
+        }
     }
 
     private fun onTimerCompleted() {
@@ -969,14 +1010,31 @@ class FrontPageViewModel(private val context: Context) : ViewModel() {
                 isMinutesScrolling = false
             )
         }
-        if (autoStart) startCountdown()
+        if (autoStart) {
+            startCountdown()
+        } else {
+            publishTimerNotification()
+        }
     }
 
     private fun advanceToNextWorkSet(autoStart: Boolean) {
         val task = _uiState.value.selectedTask ?: return
         if (task.currentSet >= task.totalSets) {
             stopCountdown(paused = false)
-            _uiState.update { it.copy(allSetsComplete = true) }
+            timeLeftSeconds = task.workDuration
+            initialDuration = task.workDuration
+            _uiState.update {
+                it.copy(
+                    allSetsComplete = true,
+                    currentMode = TimerMode.ACTIVITY,
+                    timerMinutes = task.workDuration / 60,
+                    timerSeconds = task.workDuration % 60,
+                    isTimerRunning = false,
+                    isTimerPaused = false,
+                    isMinutesScrolling = false
+                )
+            }
+            publishTimerNotification()
             return
         }
 
@@ -1004,7 +1062,11 @@ class FrontPageViewModel(private val context: Context) : ViewModel() {
                 currentSet = nextSet
             )
         }
-        if (autoStart) startCountdown()
+        if (autoStart) {
+            startCountdown()
+        } else {
+            publishTimerNotification()
+        }
     }
 
     private fun exitRestToFreshActivity() {
@@ -1035,6 +1097,7 @@ class FrontPageViewModel(private val context: Context) : ViewModel() {
                 isTimerPaused = false
             )
         }
+        publishTimerNotification()
     }
 
     private fun fullDurationForCurrentMode(): Int = durationForMode(_uiState.value.currentMode)
@@ -1110,9 +1173,11 @@ class FrontPageViewModel(private val context: Context) : ViewModel() {
         updateTask(resetTask)
 
         timeLeftSeconds = resetTask.workDuration
+        initialDuration = resetTask.workDuration
         _uiState.update {
             it.copy(
                 currentSet = 1,
+                currentMode = TimerMode.ACTIVITY,
                 timerMinutes = resetTask.workDuration / 60,
                 timerSeconds = resetTask.workDuration % 60,
                 allSetsComplete = false,
@@ -1122,6 +1187,7 @@ class FrontPageViewModel(private val context: Context) : ViewModel() {
                 restSeconds = 0
             )
         }
+        publishTimerNotification()
     }
 
     private fun emitTime() {
@@ -1148,35 +1214,7 @@ class FrontPageViewModel(private val context: Context) : ViewModel() {
         // Update period flags
         isInStartReminderPeriod = isStartReminderPeriod
         isInEndReminderPeriod = isEndReminderPeriod
-        
-        // Play timer ticking sound every second if enabled and not in reminder periods
-        if (timerTicking && _uiState.value.isTimerRunning && !isInStartReminderPeriod && !isInEndReminderPeriod) {
-            playTickingSound()
-        }
-        
-        // Play timer start reminder during first 3 seconds
-        if (beepSound && !startReminderPlayed) {
-            if (secondsFromStart in 1..3 && !startReminderSecondsPlayed.contains(secondsFromStart)) {
-                Log.d(TAG, "START REMINDER second=$secondsFromStart")
-                playSingleReminderAudio(com.nothing.nothingpomodoro.R.raw.hum_phone)
-                playReminderVibration()
-                startReminderSecondsPlayed.add(secondsFromStart)
-                
-                // Mark as played after 3 seconds
-                if (secondsFromStart == 3) {
-                    startReminderPlayed = true
-                }
-            }
-        }
-        
-        // Play timer end reminder when 3 seconds remaining
-        if (timeLeftSeconds == 3 && timerEndReminder) {
-            playDefaultReminderAudio(com.nothing.nothingpomodoro.R.raw.hum_phone, repeatCount = 3)
-            playReminderVibration()
-        }
 
-        syncBackgroundMusicPlayback()
-        
         _uiState.update {
             it.copy(
                 timerMinutes = timeLeftSeconds / 60,
@@ -1184,27 +1222,48 @@ class FrontPageViewModel(private val context: Context) : ViewModel() {
             )
         }
         publishTimerNotification()
+
+        // Play timer ticking sound every second if enabled and not in reminder periods
+        if (timerTicking && _uiState.value.isTimerRunning && !isInStartReminderPeriod && !isInEndReminderPeriod) {
+            playTickingSound()
+        }
+
+        // Play timer start reminder during first 3 seconds
+        if (beepSound && !startReminderPlayed) {
+            if (secondsFromStart in 1..3 && !startReminderSecondsPlayed.contains(secondsFromStart)) {
+                Log.d(TAG, "START REMINDER second=$secondsFromStart")
+                playSingleReminderAudio(com.nothing.nothingpomodoro.R.raw.hum_phone)
+                playReminderVibration()
+                startReminderSecondsPlayed.add(secondsFromStart)
+
+                // Mark as played after 3 seconds
+                if (secondsFromStart == 3) {
+                    startReminderPlayed = true
+                }
+            }
+        }
+
+        // Play timer end reminder when 3 seconds remaining
+        if (timeLeftSeconds == 3 && timerEndReminder) {
+            playDefaultReminderAudio(com.nothing.nothingpomodoro.R.raw.hum_phone, repeatCount = 3)
+        }
+
+        syncBackgroundMusicPlayback()
+    }
+
+    fun dismissTimerNotification() {
+        timerNotificationVisible = false
+        TimerNotificationPublisher.hide(context.applicationContext)
     }
 
     private fun publishTimerNotification() {
-        val state = _uiState.value
-        val task = state.selectedTask
+        if (!timerNotificationVisible) {
+            TimerNotificationPublisher.hide(context.applicationContext)
+            return
+        }
         TimerNotificationPublisher.publish(
             context.applicationContext,
-            TimerNotificationModel(
-                visible = state.isTimerRunning || state.isTimerPaused,
-                running = state.isTimerRunning,
-                activityName = task?.name ?: "Rest",
-                activityIconSvg = task?.iconSvg,
-                modeLabel = state.pillLabel,
-                sessionLabel = when {
-                    state.currentMode == TimerMode.REST -> null
-                    state.allSetsComplete -> "All sets complete"
-                    else -> "${state.currentSet}/${task?.totalSets ?: 1}"
-                },
-                remainingSeconds = timeLeftSeconds,
-                totalSeconds = initialDuration.coerceAtLeast(1)
-            )
+            currentTimerNotificationModel()
         )
     }
 

@@ -58,4 +58,47 @@ class DashboardStatsMapperTest {
 
         assertEquals(listOf("b", "c", "a"), sorted.map { it.id })
     }
+
+    @Test
+    fun sumBreakRestSecondsForDay_includesTaskBreaksAndStandaloneRest() {
+        val tasks = listOf(
+            Task(id = "a", name = "Study", workDuration = 1800, breakDuration = 300, totalSets = 4)
+        )
+        val sessions = listOf(
+            com.nothing.nothingpomodoro.model.SessionRecord(
+                date = "2026-08-10T10:00:00",
+                taskId = "a",
+                workSeconds = 1800,
+                breakSeconds = 300
+            ),
+            com.nothing.nothingpomodoro.model.SessionRecord(
+                date = "2026-08-10T11:00:00",
+                taskId = DashboardStatsMapper.REST_SESSION_TASK_ID,
+                workSeconds = 0,
+                breakSeconds = 600
+            ),
+            com.nothing.nothingpomodoro.model.SessionRecord(
+                date = "2026-08-10T12:00:00",
+                taskId = "deleted",
+                workSeconds = 0,
+                breakSeconds = 999
+            )
+        )
+
+        val total = DashboardStatsMapper.sumBreakRestSecondsForDay(
+            sessions = sessions,
+            dayKey = "2026-08-10",
+            tasksOnDay = tasks
+        )
+
+        assertEquals(900, total)
+    }
+
+    @Test
+    fun formatBreakRestLine_usesShortDurationStyle() {
+        assertEquals(
+            "Break & Rest : 50 mins",
+            DashboardStatsMapper.formatBreakRestLine(50 * 60)
+        )
+    }
 }

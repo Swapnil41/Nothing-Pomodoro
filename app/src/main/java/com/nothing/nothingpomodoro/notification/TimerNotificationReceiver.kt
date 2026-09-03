@@ -12,7 +12,7 @@ class TimerNotificationReceiver : BroadcastReceiver() {
             ACTION_PLAY_PAUSE -> vm.togglePlayPause()
             ACTION_RESTART -> vm.restart()
             ACTION_SKIP -> vm.skip()
-            ACTION_DISMISS -> TimerNotificationPublisher.hide(context)
+            ACTION_DISMISS -> vm.dismissTimerNotification()
         }
     }
 

@@ -126,6 +126,22 @@ import kotlin.math.sin
 private const val TOP_ICON_TOUCH_SIZE = 48
 private const val TOP_ICON_TOUCH_INSET = (TOP_ICON_TOUCH_SIZE - 30) / 2
 
+private const val ACTIVITY_PILL_WIDTH_DP = 131
+private const val ACTIVITY_PILL_HEIGHT_DP = 57
+private const val PLAY_PAUSE_BUTTON_SIZE_DP = ACTIVITY_PILL_HEIGHT_DP
+private const val PLAY_PAUSE_ICON_SIZE_DP = (30 * ACTIVITY_PILL_HEIGHT_DP) / 50
+private const val PLAY_PAUSE_CORNER_RADIUS_DP = 12f * ACTIVITY_PILL_HEIGHT_DP / 50f
+private const val PLAY_PAUSE_RING_STROKE_DP = 1.5f * ACTIVITY_PILL_HEIGHT_DP / 50f
+private const val PLAY_PAUSE_GLYPH_OFFSET_X_DP = 1.5f * ACTIVITY_PILL_HEIGHT_DP / 50f
+
+private const val TASK_DIALOG_WIDTH_DP = 300
+private const val TASK_DIALOG_HEIGHT_DP = 332
+private const val DELETE_CONFIRM_DIALOG_WIDTH_DP = 368
+private const val DELETE_CONFIRM_DIALOG_HEIGHT_DP = 134
+private const val TASK_DIALOG_CORNER_DP = 17
+private const val TASK_DIALOG_ACTION_BUTTON_WIDTH_DP = 50
+private const val TASK_DIALOG_ACTION_BUTTON_HEIGHT_DP = 25
+
 /**
  * A top bar icon and its enlarged touch target. The anchor is measured from the glyph rather than
  * the touch target, so a screen revealed from this icon grows out of what the user actually sees.
@@ -226,7 +242,6 @@ fun FrontPageScreen(
         clearSelectedIconUri = clearSelectedIconUri,
         imageLoader = imageLoader,
         onDeleteTask = viewModel::deleteTask,
-        onGlyphToggle = viewModel::setGlyphEnabled,
         onToggleFocusMode = viewModel::toggleFocusMode,
         onPillSwipeLeft = viewModel::onPillSwipeLeft,
         onPillSwipeRight = viewModel::onPillSwipeRight,
@@ -257,7 +272,6 @@ private fun FrontPageContent(
     clearSelectedIconUri: () -> Unit,
     imageLoader: ImageLoader?,
     onDeleteTask: (String) -> Unit,
-    onGlyphToggle: (Boolean) -> Unit,
     onToggleFocusMode: () -> Unit,
     onPillSwipeLeft: () -> Unit,
     onPillSwipeRight: () -> Unit,
@@ -395,7 +409,7 @@ private fun FrontPageContent(
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .size(width = adp(131), height = adp(57))
+                        .size(width = adp(ACTIVITY_PILL_WIDTH_DP), height = adp(ACTIVITY_PILL_HEIGHT_DP))
                         .clip(RoundedCornerShape(adp(38)))
                         .background(SignatureRed)
                         .pointerInput(uiState.canAccessRest, uiState.currentMode) {
@@ -444,8 +458,8 @@ private fun FrontPageContent(
                 Spacer(modifier = Modifier.height(adp(24)))
             }
 
-            // ── TIMER MM ──────────────────────────────────────
-            val minutesModifier = Modifier
+            // ── TIMER MM + SS (shared double-tap / swipe area) ─
+            val timerEditModifier = Modifier
                 .then(
                     if (uiState.isMinutesScrolling) {
                         Modifier.pointerInput(Unit) {
@@ -471,14 +485,16 @@ private fun FrontPageContent(
                 .pointerInput(uiState.keepScreenAwake) {
                     detectTapGestures(
                         onDoubleTap = { onMinutesDoubleTap() }
-
                     )
                 }
 
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-                modifier = minutesModifier.fillMaxWidth()
+                modifier = timerEditModifier.fillMaxWidth()
+            ) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
             ) {
                 if (uiState.isMinutesScrolling) {
                     // Show three values: left, centre, right
@@ -582,17 +598,15 @@ private fun FrontPageContent(
                 }
             }
 
-            // ── GAP BETWEEN MM AND SS ──────────────────────────
-            Spacer(modifier = Modifier.height(adp(0)))
-
             // ── TIMER SS ──────────────────────────────────────
-            // Display each digit separately with fixed width for consistent spacing
             Row(
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.onGloballyPositioned {
-                    aodTransition.reportSecondsBounds(it.boundsInRoot())
-                }
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .onGloballyPositioned {
+                        aodTransition.reportSecondsBounds(it.boundsInRoot())
+                    }
             ) {
                 secondsText.forEach { digit ->
                     Text(
@@ -606,6 +620,7 @@ private fun FrontPageContent(
                         modifier = Modifier.width(adp(70))
                     )
                 }
+            }
             }
 
             if (!uiState.isFocusMode) {
@@ -652,9 +667,12 @@ private fun FrontPageContent(
                         isRunning = uiState.isTimerRunning,
                         onClick = onTogglePlayPause,
                         containerColor = buttonColor,
-                        buttonSize = adp(50),
-                        iconSize = adp(30),
-                        iconColor = PaperWhite
+                        buttonSize = adp(PLAY_PAUSE_BUTTON_SIZE_DP),
+                        iconSize = adp(PLAY_PAUSE_ICON_SIZE_DP),
+                        iconColor = PaperWhite,
+                        playCornerRadius = adp(PLAY_PAUSE_CORNER_RADIUS_DP),
+                        ringStrokeWidth = adp(PLAY_PAUSE_RING_STROKE_DP),
+                        playGlyphOffsetX = adp(PLAY_PAUSE_GLYPH_OFFSET_X_DP)
                     )
                     Spacer(modifier = Modifier.width(adp(19))) // play/pause ↔ skip gap (change this value)
                     // One linear sweep per tap; the two triangles read it at different phases so the
@@ -803,252 +821,6 @@ private fun FrontPageContent(
                     }
                     Spacer(modifier = Modifier.height(adp(17)))
                 }
-
-                // ── GLYPH TOGGLE ──────────────────────────────
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(adp(19)))
-                        .background(DarkGrey)
-                        .padding(horizontal = adp(16))
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(adp(56)),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Canvas(
-                            modifier = Modifier
-                                .size(adp(24))
-                                .offset(x = adp(9))
-                        ) {
-                            val w = this.size.width
-                            val h = this.size.height
-                            val scaleX = w / 1000f
-                            val scaleY = h / 912f
-
-                            // Draw the C shape
-                            val cPath = Path()
-                            cPath.moveTo(547.052f * scaleX, 288.932f * scaleY)
-                            cPath.cubicTo(
-                                552.536f * scaleX, 304.488f * scaleY,
-                                539.87f * scaleX, 319.506f * scaleY,
-                                523.376f * scaleX, 319.506f * scaleY
-                            )
-                            cPath.cubicTo(
-                                510.789f * scaleX, 319.506f * scaleY,
-                                500.286f * scaleX, 310.492f * scaleY,
-                                495.619f * scaleX, 298.802f * scaleY
-                            )
-                            cPath.cubicTo(
-                                492.797f * scaleX, 291.734f * scaleY,
-                                489.331f * scaleX, 285.172f * scaleY,
-                                485.223f * scaleX, 279.118f * scaleY
-                            )
-                            cPath.cubicTo(
-                                477.494f * scaleX, 267.517f * scaleY,
-                                468.047f * scaleX, 257.778f * scaleY,
-                                456.883f * scaleX, 249.901f * scaleY
-                            )
-                            cPath.cubicTo(
-                                445.861f * scaleX, 241.881f * scaleY,
-                                433.623f * scaleX, 235.866f * scaleY,
-                                420.169f * scaleX, 231.856f * scaleY
-                            )
-                            cPath.cubicTo(
-                                406.715f * scaleX, 227.845f * scaleY,
-                                392.688f * scaleX, 225.84f * scaleY,
-                                378.088f * scaleX, 225.84f * scaleY
-                            )
-                            cPath.cubicTo(
-                                351.465f * scaleX, 225.84f * scaleY,
-                                327.347f * scaleX, 232.572f * scaleY,
-                                305.734f * scaleX, 246.034f * scaleY
-                            )
-                            cPath.cubicTo(
-                                284.264f * scaleX, 259.497f * scaleY,
-                                267.16f * scaleX, 279.333f * scaleY,
-                                254.421f * scaleX, 305.542f * scaleY
-                            )
-                            cPath.cubicTo(
-                                241.826f * scaleX, 331.751f * scaleY,
-                                235.528f * scaleX, 363.904f * scaleY,
-                                235.528f * scaleX, 402f * scaleY
-                            )
-                            cPath.cubicTo(
-                                235.528f * scaleX, 440.096f * scaleY,
-                                241.826f * scaleX, 472.249f * scaleY,
-                                254.421f * scaleX, 498.458f * scaleY
-                            )
-                            cPath.cubicTo(
-                                267.16f * scaleX, 524.667f * scaleY,
-                                284.264f * scaleX, 544.503f * scaleY,
-                                305.734f * scaleX, 557.966f * scaleY
-                            )
-                            cPath.cubicTo(
-                                327.347f * scaleX, 571.428f * scaleY,
-                                351.465f * scaleX, 578.16f * scaleY,
-                                378.088f * scaleX, 578.16f * scaleY
-                            )
-                            cPath.cubicTo(
-                                392.688f * scaleX, 578.16f * scaleY,
-                                406.715f * scaleX, 576.155f * scaleY,
-                                420.169f * scaleX, 572.144f * scaleY
-                            )
-                            cPath.cubicTo(
-                                433.623f * scaleX, 568.134f * scaleY,
-                                445.861f * scaleX, 562.191f * scaleY,
-                                456.883f * scaleX, 554.314f * scaleY
-                            )
-                            cPath.cubicTo(
-                                468.047f * scaleX, 546.293f * scaleY,
-                                477.494f * scaleX, 536.483f * scaleY,
-                                485.223f * scaleX, 524.882f * scaleY
-                            )
-                            cPath.cubicTo(
-                                489.32f * scaleX, 518.77f * scaleY,
-                                492.777f * scaleX, 512.193f * scaleY,
-                                495.595f * scaleX, 505.15f * scaleY
-                            )
-                            cPath.cubicTo(
-                                500.264f * scaleX, 493.48f * scaleY,
-                                510.767f * scaleX, 484.494f * scaleY,
-                                523.337f * scaleX, 484.494f * scaleY
-                            )
-                            cPath.cubicTo(
-                                539.845f * scaleX, 484.494f * scaleY,
-                                552.508f * scaleX, 499.532f * scaleY,
-                                547.005f * scaleX, 515.095f * scaleY
-                            )
-                            cPath.cubicTo(
-                                543.268f * scaleX, 525.662f * scaleY,
-                                538.634f * scaleX, 535.584f * scaleY,
-                                533.101f * scaleX, 544.861f * scaleY
-                            )
-                            cPath.cubicTo(
-                                522.509f * scaleX, 562.62f * scaleY,
-                                509.341f * scaleX, 577.73f * scaleY,
-                                493.596f * scaleX, 590.19f * scaleY
-                            )
-                            cPath.cubicTo(
-                                477.851f * scaleX, 602.507f * scaleY,
-                                460.175f * scaleX, 611.888f * scaleY,
-                                440.565f * scaleX, 618.333f * scaleY
-                            )
-                            cPath.cubicTo(
-                                421.099f * scaleX, 624.778f * scaleY,
-                                400.274f * scaleX, 628f * scaleY,
-                                378.088f * scaleX, 628f * scaleY
-                            )
-                            cPath.cubicTo(
-                                340.587f * scaleX, 628f * scaleY,
-                                307.237f * scaleX, 618.834f * scaleY,
-                                278.038f * scaleX, 600.502f * scaleY
-                            )
-                            cPath.cubicTo(
-                                248.839f * scaleX, 582.17f * scaleY,
-                                225.866f * scaleX, 556.104f * scaleY,
-                                209.12f * scaleX, 522.304f * scaleY
-                            )
-                            cPath.cubicTo(
-                                192.373f * scaleX, 488.504f * scaleY,
-                                184f * scaleX, 448.403f * scaleY,
-                                184f * scaleX, 402f * scaleY
-                            )
-                            cPath.cubicTo(
-                                184f * scaleX, 355.597f * scaleY,
-                                192.373f * scaleX, 315.496f * scaleY,
-                                209.12f * scaleX, 281.696f * scaleY
-                            )
-                            cPath.cubicTo(
-                                225.866f * scaleX, 247.896f * scaleY,
-                                248.839f * scaleX, 221.83f * scaleY,
-                                278.038f * scaleX, 203.498f * scaleY
-                            )
-                            cPath.cubicTo(
-                                307.237f * scaleX, 185.166f * scaleY,
-                                340.587f * scaleX, 176f * scaleY,
-                                378.088f * scaleX, 176f * scaleY
-                            )
-                            cPath.cubicTo(
-                                400.274f * scaleX, 176f * scaleY,
-                                421.099f * scaleX, 179.222f * scaleY,
-                                440.565f * scaleX, 185.667f * scaleY
-                            )
-                            cPath.cubicTo(
-                                460.175f * scaleX, 192.112f * scaleY,
-                                477.851f * scaleX, 201.565f * scaleY,
-                                493.596f * scaleX, 214.025f * scaleY
-                            )
-                            cPath.cubicTo(
-                                509.341f * scaleX, 226.342f * scaleY,
-                                522.509f * scaleX, 241.38f * scaleY,
-                                533.101f * scaleX, 259.139f * scaleY
-                            )
-                            cPath.cubicTo(
-                                538.657f * scaleX, 268.38f * scaleY,
-                                543.308f * scaleX, 278.311f * scaleY,
-                                547.052f * scaleX, 288.932f * scaleY
-                            )
-                            cPath.close()
-
-                            drawPath(cPath, PaperWhite)
-
-                            // Top right circle
-                            drawCircle(
-                                color = PaperWhite,
-                                radius = 92f * scaleX,
-                                center = Offset(647f * scaleX, 92f * scaleY)
-                            )
-
-                            // Bottom center circle
-                            drawCircle(
-                                color = PaperWhite,
-                                radius = 92f * scaleX,
-                                center = Offset(369f * scaleX, 820f * scaleY)
-                            )
-
-                            // Top left circle
-                            drawCircle(
-                                color = PaperWhite,
-                                radius = 92f * scaleX,
-                                center = Offset(92f * scaleX, 92f * scaleY)
-                            )
-                        }
-                        Text(
-                            text = "Glyph Interface",
-                            fontFamily = NType82FontFamily,
-                            fontSize = asp(20),
-                            color = PaperWhite,
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(start = adp(18))
-                        )
-                        Switch(
-                            checked = uiState.isGlyphEnabled,
-                            onCheckedChange = onGlyphToggle,
-                            colors = androidx.compose.material3.SwitchDefaults.colors(
-                                checkedTrackColor = Color.White,
-                                checkedThumbColor = Color(0xFF000000)
-                            )
-                        )
-                    }
-                    if (uiState.isGlyphEnabled) {
-                        Text(
-                            text = "When enabled, the Glyph light syncs with the alarm. " +
-
-                                    "It blinks 3 times as the timer ends and " +
-
-                                    "breathes slowly when a break begins.",
-                            fontFamily = NType82FontFamily,
-                            fontSize = asp(12),
-                            lineHeight = asp(14),
-                            color = QuickSilver,
-                            modifier = Modifier.padding(top = adp(8), bottom = adp(12))
-                        )
-                    }
-                }
             }
         }
             }
@@ -1165,9 +937,9 @@ private fun TaskDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Color(0xFF1E1E1E),
-        shape = RoundedCornerShape(adp(17)),
+        shape = RoundedCornerShape(adp(TASK_DIALOG_CORNER_DP)),
         modifier = Modifier
-            .size(width = adp(300), height = adp(310)),
+            .size(width = adp(TASK_DIALOG_WIDTH_DP), height = adp(TASK_DIALOG_HEIGHT_DP)),
         properties = DialogProperties(usePlatformDefaultWidth = false),
         text = {
             Column(
@@ -1235,7 +1007,9 @@ private fun TaskDialog(
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = adp(16), end = adp(16))
                 ) {
                     Text(
                         text = "Icon",
@@ -1268,7 +1042,10 @@ private fun TaskDialog(
 
                 Box(
                     modifier = Modifier
-                        .size(width = adp(50), height = adp(25))
+                        .size(
+                            width = adp(TASK_DIALOG_ACTION_BUTTON_WIDTH_DP),
+                            height = adp(TASK_DIALOG_ACTION_BUTTON_HEIGHT_DP)
+                        )
                         .clip(RoundedCornerShape(adp(25)))
                         .background(Color(0xFF666666))
                         .clickable(
@@ -1300,7 +1077,10 @@ private fun TaskDialog(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(width = adp(50), height = adp(25))
+                            .size(
+                                width = adp(TASK_DIALOG_ACTION_BUTTON_WIDTH_DP),
+                                height = adp(TASK_DIALOG_ACTION_BUTTON_HEIGHT_DP)
+                            )
                             .clip(RoundedCornerShape(adp(25)))
                             .background(Color(0xFF666666))
                             .clickable(
@@ -1327,9 +1107,12 @@ private fun TaskDialog(
                     }
                     Box(
                         modifier = Modifier
-                            .size(width = adp(50), height = adp(25))
+                            .size(
+                                width = adp(TASK_DIALOG_ACTION_BUTTON_WIDTH_DP),
+                                height = adp(TASK_DIALOG_ACTION_BUTTON_HEIGHT_DP)
+                            )
                             .clip(RoundedCornerShape(adp(25)))
-                            .background(Color(0xFF666666))
+                            .background(SignatureRed)
                             .clickable { showDeleteConfirmation = true },
                         contentAlignment = Alignment.Center
                     ) {
@@ -1350,53 +1133,73 @@ private fun TaskDialog(
         AlertDialog(
             onDismissRequest = { showDeleteConfirmation = false },
             containerColor = Color(0xFF1E1E1E),
-            shape = RoundedCornerShape(adp(17)),
-            title = {
-                Text(
-                    text = "Do you want to delete the activity ?",
-                    fontFamily = NType82FontFamily,
-                    fontSize = asp(17),
-                    color = PaperWhite
-                )
-            },
-            confirmButton = {
-                Box(
+            shape = RoundedCornerShape(adp(TASK_DIALOG_CORNER_DP)),
+            modifier = Modifier
+                .size(
+                    width = adp(DELETE_CONFIRM_DIALOG_WIDTH_DP),
+                    height = adp(DELETE_CONFIRM_DIALOG_HEIGHT_DP)
+                ),
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+            text = {
+                Column(
                     modifier = Modifier
-                        .size(width = adp(50), height = adp(17))
-                        .clip(RoundedCornerShape(adp(25)))
-                        .background(Color(0xFF666666))
-                        .clickable {
-                            onDelete?.invoke()
-                            showDeleteConfirmation = false
-                            onDismiss()
-                        },
-                    contentAlignment = Alignment.Center
+                        .fillMaxWidth()
+                        .padding(bottom = adp(8))
                 ) {
+                    Spacer(modifier = Modifier.height(adp(10)))
                     Text(
-                        "Yes",
+                        text = "Do you want to delete the activity ?",
                         fontFamily = NType82FontFamily,
-                        fontSize = asp(9),
+                        fontSize = asp(20),
                         color = PaperWhite,
-                        textAlign = TextAlign.Center
+                        modifier = Modifier.padding(start = adp(16), end = adp(16))
                     )
                 }
             },
-            dismissButton = {
-                Box(
-                    modifier = Modifier
-                        .size(width = adp(50), height = adp(17))
-                        .clip(RoundedCornerShape(adp(25)))
-                        .background(Color(0xFF666666))
-                        .clickable { showDeleteConfirmation = false },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        "No",
-                        fontFamily = NType82FontFamily,
-                        fontSize = asp(9),
-                        color = PaperWhite,
-                        textAlign = TextAlign.Center
-                    )
+            confirmButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(adp(8))) {
+                    Box(
+                        modifier = Modifier
+                            .size(
+                                width = adp(TASK_DIALOG_ACTION_BUTTON_WIDTH_DP),
+                                height = adp(TASK_DIALOG_ACTION_BUTTON_HEIGHT_DP)
+                            )
+                            .clip(RoundedCornerShape(adp(25)))
+                            .background(Color(0xFF666666))
+                            .clickable { showDeleteConfirmation = false },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            "No",
+                            fontFamily = NType82FontFamily,
+                            fontSize = asp(13),
+                            color = PaperWhite,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(
+                                width = adp(TASK_DIALOG_ACTION_BUTTON_WIDTH_DP),
+                                height = adp(TASK_DIALOG_ACTION_BUTTON_HEIGHT_DP)
+                            )
+                            .clip(RoundedCornerShape(adp(25)))
+                            .background(SignatureRed)
+                            .clickable {
+                                onDelete?.invoke()
+                                showDeleteConfirmation = false
+                                onDismiss()
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            "Yes",
+                            fontFamily = NType82FontFamily,
+                            fontSize = asp(13),
+                            color = PaperWhite,
+                            textAlign = TextAlign.Center
+                        )
+                    }
                 }
             }
         )
@@ -2051,7 +1854,6 @@ private fun FrontPageScreenPreview() {
                 clearSelectedIconUri = {},
                 imageLoader = null,
                 onDeleteTask = {},
-                onGlyphToggle = {},
                 onToggleFocusMode = {},
                 onPillSwipeLeft = {},
                 onPillSwipeRight = {},

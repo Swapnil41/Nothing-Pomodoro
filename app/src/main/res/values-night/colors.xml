@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Launcher icon: dark system theme (API 26–33 fallback shades). -->
+    <color name="launcher_background">#FF1B1B1B</color>
+    <color name="launcher_foreground">@android:color/primary_text_dark</color>
+</resources>

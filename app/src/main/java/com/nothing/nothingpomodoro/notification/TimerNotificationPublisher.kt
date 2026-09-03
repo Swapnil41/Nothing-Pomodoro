@@ -1,6 +1,7 @@
 package com.nothing.nothingpomodoro.notification
 
 import android.Manifest
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
@@ -10,13 +11,20 @@ import android.os.Build
 import androidx.core.content.ContextCompat
 
 object TimerNotificationPublisher {
-    const val CHANNEL_ID = "pomodoro_timer"
+    /** v2: DEFAULT importance + public lock screen (v1 LOW was hidden on many lock screens). */
+    const val CHANNEL_ID = "pomodoro_timer_v2"
     const val NOTIFICATION_ID = 4101
 
     @Volatile
-    internal var latestNotification: android.app.Notification? = null
+    internal var latestNotification: Notification? = null
 
-    fun publish(context: Context, model: TimerNotificationModel) {
+    @Volatile
+    internal var foregroundActive: Boolean = false
+
+    fun publish(
+        context: Context,
+        model: TimerNotificationModel
+    ) {
         val app = context.applicationContext
         ensureChannel(app)
         if (!model.visible || !hasPermission(app)) {
@@ -24,29 +32,44 @@ object TimerNotificationPublisher {
             return
         }
         val notification = TimerNotificationRenderer.buildNotification(app, model)
+        postNotification(app, model, notification, manageForeground = true)
+    }
+
+    private fun postNotification(
+        context: Context,
+        model: TimerNotificationModel,
+        notification: Notification,
+        manageForeground: Boolean
+    ) {
         latestNotification = notification
-        val manager = app.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        if (model.running) {
-            val start = Intent(app, TimerNotificationService::class.java).apply {
-                action = TimerNotificationService.ACTION_SHOW
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val keepForeground = model.running
+        if (keepForeground) {
+            if (manageForeground && !foregroundActive) {
+                val start = Intent(context, TimerNotificationService::class.java).apply {
+                    action = TimerNotificationService.ACTION_SHOW
+                }
+                ContextCompat.startForegroundService(context, start)
             }
-            ContextCompat.startForegroundService(app, start)
             manager.notify(NOTIFICATION_ID, notification)
         } else {
-            val detach = Intent(app, TimerNotificationService::class.java).apply {
-                action = TimerNotificationService.ACTION_DETACH
-            }
-            try {
-                app.startService(detach)
-            } catch (_: Exception) {
-                // Service may not be running yet when pausing immediately.
-            }
             manager.notify(NOTIFICATION_ID, notification)
+            if (manageForeground && foregroundActive) {
+                val detach = Intent(context, TimerNotificationService::class.java).apply {
+                    action = TimerNotificationService.ACTION_DETACH
+                }
+                try {
+                    context.startService(detach)
+                } catch (_: Exception) {
+                    // Service may already be stopping.
+                }
+            }
         }
     }
 
     fun hide(context: Context) {
         latestNotification = null
+        foregroundActive = false
         val app = context.applicationContext
         app.stopService(Intent(app, TimerNotificationService::class.java))
         val manager = app.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -83,11 +106,14 @@ object TimerNotificationPublisher {
             NotificationChannel(
                 CHANNEL_ID,
                 "Timer",
-                NotificationManager.IMPORTANCE_LOW
+                NotificationManager.IMPORTANCE_DEFAULT
             ).apply {
                 description = "Ongoing pomodoro timer"
                 setShowBadge(false)
                 enableVibration(false)
+                enableLights(false)
+                setSound(null, null)
+                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
             }
         )
     }

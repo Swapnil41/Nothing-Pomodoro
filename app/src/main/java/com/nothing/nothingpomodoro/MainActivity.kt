@@ -1,5 +1,6 @@
 package com.nothing.nothingpomodoro
 
+import android.content.res.Configuration
 import android.Manifest
 import android.net.Uri
 import android.os.Build
@@ -127,5 +128,10 @@ class MainActivity : ComponentActivity() {
                 }
             )
         }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        LauncherIconSync.sync(this, newConfig)
     }
 }

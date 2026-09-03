@@ -1,9 +1,10 @@
-﻿package com.nothing.nothingpomodoro
+package com.nothing.nothingpomodoro
 
 import android.net.Uri
 import android.util.Log
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,7 +25,6 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nothing.nothingpomodoro.ui.interaction.smoothClick
@@ -45,7 +45,13 @@ import com.nothing.nothingpomodoro.ui.theme.DotMatrixFontFamily
 import com.nothing.nothingpomodoro.ui.theme.NType82FontFamily
 import com.nothing.nothingpomodoro.ui.theme.PaperWhite
 import com.nothing.nothingpomodoro.ui.theme.SettingsDividerGrey
+import com.nothing.nothingpomodoro.ui.theme.SignatureRed
 import com.nothing.nothingpomodoro.ui.viewmodel.SettingsViewModel
+
+/** Material 3 [Switch] track width — used to align trailing controls in stacked rows. */
+private const val SETTINGS_SWITCH_TRACK_WIDTH_DP = 52
+private const val SETTINGS_DIALOG_ACTION_BUTTON_WIDTH_DP = 64
+private const val SETTINGS_DIALOG_ACTION_BUTTON_HEIGHT_DP = 25
 
 @Composable
 fun SettingsScreen(
@@ -92,7 +98,7 @@ fun SettingsScreen(
 
         // Timer Settings Rows
         SettingRow(
-            label = "Auto Start Session",
+            label = "Auto-Start Session",
             checked = settings.autoStartSession,
             onCheckedChange = { viewModel.setAutoStartSession(it) },
             isFirst = true,
@@ -114,16 +120,27 @@ fun SettingsScreen(
         Spacer(modifier = Modifier.height(adp(10)))
 
         // Display Settings Rows
+        SettingRow(
+            label = "Keep Screen On",
+            checked = settings.keepScreenAwake,
+            onCheckedChange = {
+                viewModel.setKeepScreenAwake(it)
+                if (!it) viewModel.setAlwaysOnDisplay(false)
+            },
+            isFirst = true,
+            isLast = false
+        )
+        Spacer(modifier = Modifier.height(adp(3)))
         // Always On Display - Single expandable card
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(
                     RoundedCornerShape(
-                        topStart = adp(19),
-                        topEnd = adp(19),
-                        bottomStart = adp(4),
-                        bottomEnd = adp(4)
+                        topStart = adp(4),
+                        topEnd = adp(4),
+                        bottomStart = adp(19),
+                        bottomEnd = adp(19)
                     )
                 )
                 .background(DarkGrey)
@@ -154,12 +171,12 @@ fun SettingsScreen(
                     )
                 )
             }
-            
+
             // Warning text
             if (!settings.keepScreenAwake) {
                 Spacer(modifier = Modifier.height(adp(0)))
                 Text(
-                    text = "*Requires \"Keep The Screen On\" to be enabled.",
+                    text = "*Requires \"Keep Screen On\" to be enabled.",
                     fontFamily = NType82FontFamily,
                     fontSize = asp(14),
                     color = PaperWhite.copy(alpha = 0.6f),
@@ -168,17 +185,6 @@ fun SettingsScreen(
                 Spacer(modifier = Modifier.height(adp(12)))
             }
         }
-        Spacer(modifier = Modifier.height(adp(3)))
-        SettingRow(
-            label = "Keep The Screen On",
-            checked = settings.keepScreenAwake,
-            onCheckedChange = { 
-                viewModel.setKeepScreenAwake(it)
-                if (!it) viewModel.setAlwaysOnDisplay(false)
-            },
-            isFirst = false,
-            isLast = true
-        )
 
         Spacer(modifier = Modifier.height(adp(28)))
 
@@ -196,7 +202,7 @@ fun SettingsScreen(
         )
         Spacer(modifier = Modifier.height(adp(3)))
         SettingRow(
-            label = "Timer Start Reminder",
+            label = "Start Reminder",
             checked = settings.beepSound,
             onCheckedChange = { viewModel.setBeepSound(it) },
             isFirst = false,
@@ -204,7 +210,7 @@ fun SettingsScreen(
         )
         Spacer(modifier = Modifier.height(adp(3)))
         SettingRow(
-            label = "Timer End Reminder",
+            label = "End Reminder",
             checked = settings.timerEndReminder,
             onCheckedChange = { viewModel.setTimerEndReminder(it) },
             isFirst = false,
@@ -268,7 +274,6 @@ fun SettingsScreen(
                         .fillMaxWidth()
                         .height(adp(56))
                         .padding(horizontal = adp(16), vertical = adp(0)),
-                    horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(
@@ -288,23 +293,28 @@ fun SettingsScreen(
                         )
                     }
                     Box(
-                        modifier = Modifier
-                            .size(adp(33))
-                            .clip(CircleShape)
-                            .border(adp(3), PaperWhite, CircleShape)
-                            .smoothClick {
-                                onPickWorkAudio { uri ->
-                                    uri?.let { viewModel.setWorkAudioUriWithFilenameExtraction(it) }
-                                }
-                            },
+                        modifier = Modifier.width(adp(SETTINGS_SWITCH_TRACK_WIDTH_DP)),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Add,
-                            contentDescription = "Add Work Audio",
-                            tint = PaperWhite,
-                            modifier = Modifier.size(adp(30))
-                        )
+                        Box(
+                            modifier = Modifier
+                                .size(adp(28))
+                                .clip(RoundedCornerShape(adp(7)))
+                                .background(Color(0xFF666666))
+                                .smoothClick {
+                                    onPickWorkAudio { uri ->
+                                        uri?.let { viewModel.setWorkAudioUriWithFilenameExtraction(it) }
+                                    }
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Add,
+                                contentDescription = "Add Work Audio",
+                                tint = PaperWhite,
+                                modifier = Modifier.size(adp(19))
+                            )
+                        }
                     }
                 }
             }
@@ -313,7 +323,7 @@ fun SettingsScreen(
         Spacer(modifier = Modifier.height(adp(28)))
 
         // SECTION 5 — DATA STORE
-        SectionLabel(text = "Data Store")
+        SectionLabel(text = "Data")
         Spacer(modifier = Modifier.height(adp(10)))
 
         // Data Store Rows
@@ -338,42 +348,86 @@ fun SettingsScreen(
     if (showRestoreDialog) {
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { viewModel.dismissRestoreDialog() },
+            shape = RoundedCornerShape(adp(17)),
             title = {
                 Text(
                     text = "Restore Backup",
                     fontFamily = NType82FontFamily,
+                    fontSize = asp(20),
                     color = PaperWhite
                 )
             },
             text = {
-                Text(
-                    text = "This will replace your current app data with the selected backup.\n\nYour current tasks, settings, statistics and session history will be replaced.\n\nThis action cannot be undone.",
-                    fontFamily = NType82FontFamily,
-                    color = PaperWhite.copy(alpha = 0.8f)
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        frontPageViewModel?.let { viewModel.restoreBackup(it) }
-                    }
+                Column(
+                    modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        text = "Restore",
+                        text = "This will replace your current app data with the selected backup.",
                         fontFamily = NType82FontFamily,
-                        color = PaperWhite
+                        fontSize = asp(16),
+                        lineHeight = asp(22),
+                        color = PaperWhite.copy(alpha = 0.8f)
+                    )
+                    Spacer(modifier = Modifier.height(adp(14)))
+                    Text(
+                        text = "Your current tasks, settings, statistics and session history will be replaced.",
+                        fontFamily = NType82FontFamily,
+                        fontSize = asp(16),
+                        lineHeight = asp(22),
+                        color = PaperWhite.copy(alpha = 0.8f)
+                    )
+                    Spacer(modifier = Modifier.height(adp(14)))
+                    Text(
+                        text = "This action cannot be undone.",
+                        fontFamily = NType82FontFamily,
+                        fontSize = asp(16),
+                        lineHeight = asp(22),
+                        color = PaperWhite.copy(alpha = 0.8f)
                     )
                 }
             },
-            dismissButton = {
-                TextButton(
-                    onClick = { viewModel.dismissRestoreDialog() }
-                ) {
-                    Text(
-                        text = "Cancel",
-                        fontFamily = NType82FontFamily,
-                        color = PaperWhite.copy(alpha = 0.6f)
-                    )
+            confirmButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(adp(8))) {
+                    Box(
+                        modifier = Modifier
+                            .size(
+                                width = adp(SETTINGS_DIALOG_ACTION_BUTTON_WIDTH_DP),
+                                height = adp(SETTINGS_DIALOG_ACTION_BUTTON_HEIGHT_DP)
+                            )
+                            .clip(RoundedCornerShape(adp(25)))
+                            .background(Color(0xFF666666))
+                            .clickable { viewModel.dismissRestoreDialog() },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "Cancel",
+                            fontFamily = NType82FontFamily,
+                            fontSize = asp(13),
+                            color = PaperWhite,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(
+                                width = adp(SETTINGS_DIALOG_ACTION_BUTTON_WIDTH_DP),
+                                height = adp(SETTINGS_DIALOG_ACTION_BUTTON_HEIGHT_DP)
+                            )
+                            .clip(RoundedCornerShape(adp(25)))
+                            .background(SignatureRed)
+                            .clickable {
+                                frontPageViewModel?.let { viewModel.restoreBackup(it) }
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "Restore",
+                            fontFamily = NType82FontFamily,
+                            fontSize = asp(13),
+                            color = PaperWhite,
+                            textAlign = TextAlign.Center
+                        )
+                    }
                 }
             },
             containerColor = DarkGrey
@@ -615,7 +669,7 @@ private fun SettingsScreenPreview() {
                 Spacer(modifier = Modifier.height(adp(10)))
 
                 SettingRow(
-                    label = "Auto Start Session",
+                    label = "Auto-Start Session",
                     checked = true,
                     onCheckedChange = {},
                     isFirst = true,
@@ -637,18 +691,18 @@ private fun SettingsScreenPreview() {
                 Spacer(modifier = Modifier.height(adp(10)))
 
                 SettingRow(
-                    label = "Always On Display",
-                    checked = false,
+                    label = "Keep Screen On",
+                    checked = true,
                     onCheckedChange = {},
-                    enabled = true,
                     isFirst = true,
                     isLast = false
                 )
                 Spacer(modifier = Modifier.height(adp(3)))
                 SettingRow(
-                    label = "Keep The Screen On",
-                    checked = true,
+                    label = "Always On Display",
+                    checked = false,
                     onCheckedChange = {},
+                    enabled = true,
                     isFirst = false,
                     isLast = true
                 )
@@ -668,7 +722,7 @@ private fun SettingsScreenPreview() {
                 )
                 Spacer(modifier = Modifier.height(adp(3)))
                 SettingRow(
-                    label = "Timer Start Reminder",
+                    label = "Start Reminder",
                     checked = false,
                     onCheckedChange = {},
                     isFirst = false,
@@ -676,7 +730,7 @@ private fun SettingsScreenPreview() {
                 )
                 Spacer(modifier = Modifier.height(adp(3)))
                 SettingRow(
-                    label = "Timer End Reminder",
+                    label = "End Reminder",
                     checked = true,
                     onCheckedChange = {},
                     isFirst = false,
@@ -702,7 +756,7 @@ private fun SettingsScreenPreview() {
                 Spacer(modifier = Modifier.height(adp(28)))
 
                 // SECTION 5 — DATA STORE
-                SectionLabel(text = "Data Store")
+                SectionLabel(text = "Data")
                 Spacer(modifier = Modifier.height(adp(10)))
 
                 ActionRow(

@@ -6,7 +6,8 @@ import java.time.LocalDate
 /** Frozen dashboard copy for one [day] — used to animate day-to-day transitions. */
 data class DashboardDaySnapshot(
     val day: LocalDate,
-    val activityLabel: String,
+    val totalActivityLine: String,
+    val breakRestLine: String,
     val heading: String,
     val dateLabel: String,
     val summaries: List<DashboardTaskSummary>

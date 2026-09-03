@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Launcher icon: Android System UI background/foreground (dark). -->
+    <color name="launcher_background">@android:color/system_background_dark</color>
+    <color name="launcher_foreground">@android:color/system_on_background_dark</color>
+</resources>

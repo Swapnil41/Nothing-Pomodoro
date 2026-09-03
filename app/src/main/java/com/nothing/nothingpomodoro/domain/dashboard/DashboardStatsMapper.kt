@@ -9,6 +9,8 @@ import java.util.Locale
 
 object DashboardStatsMapper {
 
+    const val REST_SESSION_TASK_ID = "__rest__"
+
     private val dayKeyFormatter = DateTimeFormatter.ISO_LOCAL_DATE
 
     fun todayDayKey(): String = LocalDate.now().format(dayKeyFormatter)
@@ -101,6 +103,25 @@ object DashboardStatsMapper {
         totalsByTaskId: Map<String, TaskActivityBreak>,
         tasks: List<Task>
     ): Int = tasks.sumOf { task -> totalsByTaskId[task.id]?.activitySeconds ?: 0 }
+
+    /** Short breaks for visible tasks plus standalone rest sessions on [dayKey]. */
+    fun sumBreakRestSecondsForDay(
+        sessions: List<SessionRecord>,
+        dayKey: String,
+        tasksOnDay: List<Task>
+    ): Int {
+        val taskIds = tasksOnDay.map { it.id }.toSet()
+        return sessions
+            .filter { it.date.take(10) == dayKey }
+            .filter { it.taskId in taskIds || it.taskId == REST_SESSION_TASK_ID }
+            .sumOf { it.breakSeconds }
+    }
+
+    fun formatTotalActivityLine(totalSeconds: Int): String =
+        "Total Activity : ${formatDurationLabel(totalSeconds)}"
+
+    fun formatBreakRestLine(totalSeconds: Int): String =
+        "Break & Rest : ${formatShortDuration(totalSeconds)}"
 
     fun tasksSortedByActivityOnDay(
         tasks: List<Task>,

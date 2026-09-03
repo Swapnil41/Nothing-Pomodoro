@@ -38,7 +38,8 @@ private val previewDashboardGraphModel = DashboardGraphEngine.build(
 
 private val previewDashboardUiState = DashboardUiState(
     graphModel = previewDashboardGraphModel,
-    selectedDayActivityLabel = "6 Hrs, 15 Mins",
+    selectedDayTotalActivityLine = "Total Activity : 6 Hrs, 15 Mins",
+    selectedDayBreakRestLine = "Break & Rest : 2 Hour, 15 mins",
     selectedDayHeading = "Saturday",
     dateLabel = "Sat 11 Jul",
     taskSummaries = listOf(
@@ -52,7 +53,8 @@ private val previewSelectedDay = LocalDate.of(2026, 7, 11)
 
 private val previewDaySnapshot = DashboardDaySnapshot(
     day = previewSelectedDay,
-    activityLabel = previewDashboardUiState.selectedDayActivityLabel,
+    totalActivityLine = previewDashboardUiState.selectedDayTotalActivityLine,
+    breakRestLine = previewDashboardUiState.selectedDayBreakRestLine,
     heading = previewDashboardUiState.selectedDayHeading,
     dateLabel = previewDashboardUiState.dateLabel,
     summaries = previewDashboardUiState.taskSummaries
