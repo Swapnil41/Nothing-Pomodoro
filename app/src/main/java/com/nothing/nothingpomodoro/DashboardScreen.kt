@@ -21,7 +21,9 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.time.LocalDate
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -92,7 +94,8 @@ fun DashboardScreen(
     )
     val daySnapshot = DashboardDaySnapshot(
         day = selectedDay,
-        activityLabel = uiState.selectedDayActivityLabel,
+        totalActivityLine = uiState.selectedDayTotalActivityLine,
+        breakRestLine = uiState.selectedDayBreakRestLine,
         heading = uiState.selectedDayHeading,
         dateLabel = uiState.dateLabel,
         summaries = uiState.taskSummaries
@@ -149,6 +152,8 @@ fun DashboardScreenContent(
     onGraphDaySelected: (weekDayIndex: Int) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    var showBreakRest by remember { mutableStateOf(false) }
+
     Scaffold(containerColor = Black, modifier = modifier) { padding ->
         Box(
             modifier = Modifier
@@ -194,12 +199,19 @@ fun DashboardScreenContent(
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             Text(
-                                text = snapshot.activityLabel,
+                                text = if (showBreakRest) {
+                                    snapshot.breakRestLine
+                                } else {
+                                    snapshot.totalActivityLine
+                                },
                                 fontFamily = NType82FontFamily,
-                                fontSize = asp(35),
+                                fontSize = asp(28),
                                 color = PaperWhite,
                                 textAlign = TextAlign.Center,
-                                lineHeight = asp(40)
+                                lineHeight = asp(32),
+                                modifier = Modifier.pointerInput(Unit) {
+                                    detectTapGestures(onDoubleTap = { showBreakRest = !showBreakRest })
+                                }
                             )
 
                             Spacer(modifier = Modifier.height(adp(28)))
@@ -471,7 +483,7 @@ fun TaskSummaryRow(
                 maxLines = 1
             )
             Text(
-                text = "Total Break : ${summary.breakTime}",
+                text = "Break & Rest : ${summary.breakTime}",
                 fontFamily = NType82FontFamily,
                 fontSize = asp(14),
                 color = PaperWhite,

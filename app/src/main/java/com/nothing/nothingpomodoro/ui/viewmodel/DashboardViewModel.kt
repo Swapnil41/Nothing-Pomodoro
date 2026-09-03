@@ -29,8 +29,10 @@ data class DashboardTaskSummary(
 
 data class DashboardUiState(
     val graphModel: DashboardGraphModel = DashboardGraphModel.emptyWeek(),
-    /** Sum of activity times on [selectedDay] for all tasks (matches task cards). */
-    val selectedDayActivityLabel: String = "0 Mins",
+    /** Prefixed total activity line for the selected day, e.g. "Total Activity : 1 Hrs, 5 Mins". */
+    val selectedDayTotalActivityLine: String = "Total Activity : 0 Mins",
+    /** Prefixed break/rest line for the selected day, e.g. "Break & Rest : 50 mins". */
+    val selectedDayBreakRestLine: String = "Break & Rest : 0 mins",
     /** "Today", "Yesterday", or weekday name under the activity total. */
     val selectedDayHeading: String = "Today",
     val dateLabel: String = "",
@@ -99,11 +101,21 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
         }
         val totalActivitySeconds =
             DashboardStatsMapper.sumActivitySecondsForTasks(totalsByTask, tasksOnDay)
+        val totalBreakRestSeconds = DashboardStatsMapper.sumBreakRestSecondsForDay(
+            sessions = sessions,
+            dayKey = dayKey,
+            tasksOnDay = tasksOnDay
+        )
         val today = LocalDate.now()
 
         return DashboardUiState(
             graphModel = graphModel,
-            selectedDayActivityLabel = DashboardStatsMapper.formatDurationLabel(totalActivitySeconds),
+            selectedDayTotalActivityLine = DashboardStatsMapper.formatTotalActivityLine(
+                totalActivitySeconds
+            ),
+            selectedDayBreakRestLine = DashboardStatsMapper.formatBreakRestLine(
+                totalBreakRestSeconds
+            ),
             selectedDayHeading = DashboardStatsMapper.selectedDayHeading(selectedDay, today),
             dateLabel = DashboardStatsMapper.formatDateLabel(selectedDay),
             taskSummaries = summaries

@@ -24,6 +24,9 @@ import com.nothing.nothingpomodoro.ui.theme.Black
 import com.nothing.nothingpomodoro.ui.theme.SignatureRed
 import kotlinx.coroutines.delay
 
+private const val HOURGLASS_WIDTH_DP = 100
+private const val HOURGLASS_HEIGHT_DP = 144
+
 private const val ART_WIDTH = 2150f
 private const val ART_HEIGHT = 3092f
 private const val DOT_RADIUS = 215f
@@ -138,7 +141,7 @@ fun HourglassOpenSplash(
             .graphicsLayer { alpha = fade.value },
         contentAlignment = Alignment.Center
     ) {
-        Canvas(modifier = Modifier.size(width = 124.dp, height = 178.dp)) {
+        Canvas(modifier = Modifier.size(HOURGLASS_WIDTH_DP.dp, HOURGLASS_HEIGHT_DP.dp)) {
             val scale = size.height / ART_HEIGHT
             val offsetX = (size.width - ART_WIDTH * scale) / 2f
             val p = progress.value
