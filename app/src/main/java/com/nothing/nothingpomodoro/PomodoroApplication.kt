@@ -15,7 +15,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
+import android.os.Handler
+import android.os.Looper
 import com.nothing.nothingpomodoro.viewmodel.FrontPageViewModel
+import com.nothing.nothingpomodoro.widget.PomodoroWidgetPublisher
+import com.nothing.nothingpomodoro.widget.PomodoroWidgetSize
 
 class PomodoroApplication : Application(), ComponentCallbacks2, ViewModelStoreOwner {
     override val viewModelStore = ViewModelStore()
@@ -50,6 +54,15 @@ class PomodoroApplication : Application(), ComponentCallbacks2, ViewModelStoreOw
             }
         )
         LauncherIconSync.sync(this)
+        syncWidgetSlots()
+    }
+
+    private fun syncWidgetSlots() {
+        PomodoroWidgetSize.ensureAllOneByTwoSlots(this)
+        Handler(Looper.getMainLooper()).postDelayed({
+            PomodoroWidgetSize.ensureAllOneByTwoSlots(this)
+            PomodoroWidgetPublisher.update(this, frontPageViewModel.currentPomodoroWidgetModel())
+        }, 400L)
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {

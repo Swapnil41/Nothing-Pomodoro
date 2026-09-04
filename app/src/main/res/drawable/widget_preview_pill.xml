@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Stadium pill for widget-picker preview (57×130 dp slot, semicircle caps). -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="@color/widget_preview_pill" />
+    <corners android:radius="28.5dp" />
+    <size
+        android:width="57dp"
+        android:height="130dp" />
+</shape>

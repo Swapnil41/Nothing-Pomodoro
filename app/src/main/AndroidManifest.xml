@@ -20,7 +20,12 @@
             android:configChanges="uiMode"
             android:exported="true"
             android:label="@string/app_name"
-            android:theme="@style/Theme.NothingPomodoro" />
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.NothingPomodoro">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
 
         <activity-alias
             android:name=".LauncherIconLight"
@@ -61,6 +66,21 @@
         </service>
         <receiver
             android:name=".notification.TimerNotificationReceiver"
+            android:exported="false" />
+        <receiver
+            android:name=".widget.PomodoroHomeWidgetProvider"
+            android:exported="true"
+            android:icon="@drawable/ic_stat_timer"
+            android:label="@string/widget_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/pomodoro_home_widget_info" />
+        </receiver>
+        <receiver
+            android:name=".widget.PomodoroWidgetReceiver"
             android:exported="false" />
     </application>
 

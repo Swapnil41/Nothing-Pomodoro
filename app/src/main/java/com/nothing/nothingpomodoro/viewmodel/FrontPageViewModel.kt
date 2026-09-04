@@ -17,6 +17,8 @@ import com.nothing.nothingpomodoro.model.Task
 import com.nothing.nothingpomodoro.model.TimerMode
 import com.nothing.nothingpomodoro.notification.TimerNotificationModel
 import com.nothing.nothingpomodoro.notification.TimerNotificationPublisher
+import com.nothing.nothingpomodoro.widget.PomodoroWidgetModel
+import com.nothing.nothingpomodoro.widget.PomodoroWidgetPublisher
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.UUID
@@ -523,6 +525,10 @@ class FrontPageViewModel(private val context: Context) : ViewModel() {
                     )
                 }
             }
+            PomodoroWidgetPublisher.update(
+                context.applicationContext,
+                currentPomodoroWidgetModel()
+            )
         }
     }
 
@@ -559,6 +565,19 @@ class FrontPageViewModel(private val context: Context) : ViewModel() {
             }
             startCountdown(isResume = true)
         }
+    }
+
+    fun currentPomodoroWidgetModel(): PomodoroWidgetModel {
+        val state = _uiState.value
+        return PomodoroWidgetModel(
+            minutes = state.timerMinutes,
+            seconds = state.timerSeconds,
+            mode = state.currentMode,
+            isRunning = state.isTimerRunning,
+            isPaused = state.isTimerPaused,
+            remainingSeconds = timeLeftSeconds,
+            totalSeconds = initialDuration.coerceAtLeast(1)
+        )
     }
 
     private fun currentTimerNotificationModel(): TimerNotificationModel {
@@ -658,9 +677,7 @@ class FrontPageViewModel(private val context: Context) : ViewModel() {
                 restSeconds = 0
             )
         }
-        if (timerNotificationVisible) {
-            publishTimerNotification()
-        }
+        publishTimerNotification()
     }
 
     fun setKeepScreenAwake(enabled: Boolean) {
@@ -705,9 +722,7 @@ class FrontPageViewModel(private val context: Context) : ViewModel() {
                 restSeconds = 0
             )
         }
-        if (timerNotificationVisible) {
-            publishTimerNotification()
-        }
+        publishTimerNotification()
     }
 
     fun onPillSwipeRight() {
@@ -730,9 +745,7 @@ class FrontPageViewModel(private val context: Context) : ViewModel() {
                 isMinutesScrolling = false
             )
         }
-        if (timerNotificationVisible) {
-            publishTimerNotification()
-        }
+        publishTimerNotification()
     }
 
     fun onMinutesDoubleTap() {
@@ -772,9 +785,7 @@ class FrontPageViewModel(private val context: Context) : ViewModel() {
                 restSeconds = if (it.currentMode == TimerMode.REST) 0 else it.restSeconds
             )
         }
-        if (timerNotificationVisible) {
-            publishTimerNotification()
-        }
+        publishTimerNotification()
     }
 
     fun onMinutesScrollDrag(totalDrag: Float) {
@@ -1257,6 +1268,10 @@ class FrontPageViewModel(private val context: Context) : ViewModel() {
     }
 
     private fun publishTimerNotification() {
+        PomodoroWidgetPublisher.update(
+            context.applicationContext,
+            currentPomodoroWidgetModel()
+        )
         if (!timerNotificationVisible) {
             TimerNotificationPublisher.hide(context.applicationContext)
             return

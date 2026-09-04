@@ -2,6 +2,7 @@ package com.nothing.nothingpomodoro.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
+val AppBackground = Color(0xFF252626)
 val Black = Color(0xFF000000)
 val SignatureRed = Color(0xFFD71921)
 val PaperWhite = Color(0xFFFFFFFF)
