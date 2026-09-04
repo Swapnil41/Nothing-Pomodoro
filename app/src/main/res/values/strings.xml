@@ -1,3 +1,5 @@
 <resources>
     <string name="app_name">Nothing Pomodoro</string>
+    <string name="widget_name">Pomodoro Timer</string>
+    <string name="widget_description">1×2 focus timer synced with the app.</string>
 </resources>

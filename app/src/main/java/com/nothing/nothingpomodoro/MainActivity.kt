@@ -1,5 +1,7 @@
 package com.nothing.nothingpomodoro
 
+import android.appwidget.AppWidgetManager
+import android.content.Intent
 import android.content.res.Configuration
 import android.Manifest
 import android.net.Uri
@@ -16,6 +18,7 @@ import androidx.compose.runtime.setValue
 import coil.ImageLoader
 import coil.decode.SvgDecoder
 import com.nothing.nothingpomodoro.notification.TimerNotificationPublisher
+import com.nothing.nothingpomodoro.widget.PomodoroWidgetPublisher
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -79,6 +82,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        prepareWidgetConfigureIntent()
         enableEdgeToEdge()
 
         val imageLoader = ImageLoader.Builder(this)
@@ -130,8 +134,41 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        prepareWidgetConfigureIntent()
+    }
+
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         LauncherIconSync.sync(this, newConfig)
+    }
+
+    /**
+     * Widget add / "Widget settings" both launch [MainActivity] with
+     * [AppWidgetManager.ACTION_APPWIDGET_CONFIGURE]. Bind the slot, confirm to the
+     * launcher, then keep the app open so settings is useful.
+     */
+    private fun prepareWidgetConfigureIntent() {
+        if (intent?.action != AppWidgetManager.ACTION_APPWIDGET_CONFIGURE) return
+
+        setResult(RESULT_CANCELED)
+
+        val appWidgetId = intent?.extras?.getInt(
+            AppWidgetManager.EXTRA_APPWIDGET_ID,
+            AppWidgetManager.INVALID_APPWIDGET_ID
+        ) ?: AppWidgetManager.INVALID_APPWIDGET_ID
+
+        if (appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) {
+            finish()
+            return
+        }
+
+        PomodoroWidgetPublisher.bindNewWidget(this, appWidgetId)
+        setResult(
+            RESULT_OK,
+            Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
+        )
     }
 }
