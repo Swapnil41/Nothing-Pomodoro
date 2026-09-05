@@ -10,6 +10,7 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.nothing.nothingpomodoro.data.WorkspaceDataStore
+import com.nothing.nothingpomodoro.data.TimerSessionSnapshot
 import com.nothing.nothingpomodoro.data.WorkspaceSnapshot
 import com.nothing.nothingpomodoro.data.repository.SessionRepository
 import com.nothing.nothingpomodoro.model.SessionRecord
@@ -284,12 +285,40 @@ class FrontPageViewModel(private val context: Context) : ViewModel() {
         val state = _uiState.value
         viewModelScope.launch(Dispatchers.IO) {
             workspaceDataStore.saveSnapshot(
-                WorkspaceSnapshot(tasks = state.tasks, selectedTaskId = state.selectedTaskId)
+                WorkspaceSnapshot(
+                    tasks = state.tasks,
+                    selectedTaskId = state.selectedTaskId,
+                    timerSession = currentTimerSessionSnapshotOrNull()
+                )
             )
         }
     }
 
+    private fun persistTimerSession() {
+        viewModelScope.launch(Dispatchers.IO) {
+            workspaceDataStore.saveTimerSession(currentTimerSessionSnapshotOrNull())
+        }
+    }
+
+    private fun currentTimerSessionSnapshotOrNull(): TimerSessionSnapshot? {
+        val state = _uiState.value
+        if (!state.isTimerRunning && !state.isTimerPaused) return null
+        return TimerSessionSnapshot(
+            timeLeftSeconds = timeLeftSeconds,
+            initialDuration = initialDuration,
+            isTimerRunning = state.isTimerRunning,
+            isTimerPaused = state.isTimerPaused,
+            currentMode = state.currentMode,
+            currentSet = state.currentSet,
+            timerMinutes = state.timerMinutes,
+            timerSeconds = state.timerSeconds
+        )
+    }
+
     private fun applyLoadedWorkspace(tasks: List<Task>, selectedTaskId: String?) {
+        val state = _uiState.value
+        if (state.isTimerRunning || state.isTimerPaused) return
+
         val selected = tasks.find { it.id == selectedTaskId } ?: tasks.firstOrNull()
         if (selected != null) {
             timeLeftSeconds = selected.workDuration
@@ -305,6 +334,36 @@ class FrontPageViewModel(private val context: Context) : ViewModel() {
                 restSeconds = 0
             )
         }
+    }
+
+    private fun applyTimerSession(session: TimerSessionSnapshot) {
+        timeLeftSeconds = session.timeLeftSeconds
+        initialDuration = session.initialDuration.coerceAtLeast(session.timeLeftSeconds)
+        _uiState.update {
+            it.copy(
+                currentMode = session.currentMode,
+                currentSet = session.currentSet,
+                isTimerRunning = session.isTimerRunning,
+                isTimerPaused = session.isTimerPaused,
+                timerMinutes = session.timerMinutes,
+                timerSeconds = session.timerSeconds
+            )
+        }
+        if (session.isTimerRunning) {
+            startCountdown(isResume = true, publishNotification = false)
+        }
+    }
+
+    /** Total length of the active countdown segment (for progress bars). */
+    private fun activeSegmentTotalSeconds(state: FrontPageUiState): Int {
+        if (!state.isTimerRunning && !state.isTimerPaused) {
+            return fullDurationForCurrentMode().coerceAtLeast(1)
+        }
+        return maxOf(
+            initialDuration,
+            timeLeftSeconds,
+            fullDurationForCurrentMode()
+        ).coerceAtLeast(1)
     }
 
     private var timeLeftSeconds: Int = 30 * 60
@@ -518,12 +577,30 @@ class FrontPageViewModel(private val context: Context) : ViewModel() {
             val snapshot = withContext(Dispatchers.IO) { workspaceDataStore.loadSnapshot() }
             if (snapshot != null) {
                 applyLoadedWorkspace(snapshot.tasks, snapshot.selectedTaskId)
+                snapshot.timerSession?.let { applyTimerSession(it) }
             } else {
                 withContext(Dispatchers.IO) {
                     workspaceDataStore.saveSnapshot(
                         WorkspaceSnapshot(tasks = defaults, selectedTaskId = defaults.first().id)
                     )
                 }
+            }
+            PomodoroWidgetPublisher.update(
+                context.applicationContext,
+                currentPomodoroWidgetModel()
+            )
+        }
+    }
+
+    /** Refreshes widget/notifications from persisted session (e.g. when a widget is first placed). */
+    fun syncWidgetFromPersistedSession() {
+        viewModelScope.launch {
+            val session = withContext(Dispatchers.IO) {
+                workspaceDataStore.loadSnapshot()?.timerSession
+            } ?: return@launch
+            val state = _uiState.value
+            if (!state.isTimerRunning && !state.isTimerPaused) {
+                applyTimerSession(session)
             }
             PomodoroWidgetPublisher.update(
                 context.applicationContext,
@@ -563,7 +640,7 @@ class FrontPageViewModel(private val context: Context) : ViewModel() {
                     isMinutesScrolling = false
                 )
             }
-            startCountdown(isResume = true)
+            startCountdown(isResume = state.isTimerPaused)
         }
     }
 
@@ -576,7 +653,7 @@ class FrontPageViewModel(private val context: Context) : ViewModel() {
             isRunning = state.isTimerRunning,
             isPaused = state.isTimerPaused,
             remainingSeconds = timeLeftSeconds,
-            totalSeconds = initialDuration.coerceAtLeast(1)
+            totalSeconds = activeSegmentTotalSeconds(state)
         )
     }
 
@@ -595,7 +672,7 @@ class FrontPageViewModel(private val context: Context) : ViewModel() {
                 else -> "${state.currentSet}/${task?.totalSets ?: 1}"
             },
             remainingSeconds = timeLeftSeconds,
-            totalSeconds = initialDuration.coerceAtLeast(1)
+            totalSeconds = activeSegmentTotalSeconds(state)
         )
     }
 
@@ -734,6 +811,7 @@ class FrontPageViewModel(private val context: Context) : ViewModel() {
         val mode = state.previousModeBeforeRest
         val duration = durationForMode(mode)
         timeLeftSeconds = duration
+        initialDuration = duration
 
         _uiState.update {
             it.copy(
@@ -927,14 +1005,13 @@ class FrontPageViewModel(private val context: Context) : ViewModel() {
     private fun startCountdown(isResume: Boolean = false, publishNotification: Boolean = true) {
         timerJob?.cancel()
         timerNotificationVisible = true
-        _uiState.update { it.copy(isTimerRunning = true, isTimerPaused = false) }
-        
-        // Reset reminder period flags only when starting a new timer session, not when resuming
         if (!isResume) {
+            initialDuration = timeLeftSeconds
             isInStartReminderPeriod = false
             isInEndReminderPeriod = false
         }
-        
+        _uiState.update { it.copy(isTimerRunning = true, isTimerPaused = false) }
+
         timerJob = viewModelScope.launch {
             while (_uiState.value.isTimerRunning && timeLeftSeconds > 0) {
                 delay(1000)
@@ -1268,6 +1345,7 @@ class FrontPageViewModel(private val context: Context) : ViewModel() {
     }
 
     private fun publishTimerNotification() {
+        persistTimerSession()
         PomodoroWidgetPublisher.update(
             context.applicationContext,
             currentPomodoroWidgetModel()
