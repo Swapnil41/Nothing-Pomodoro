@@ -44,7 +44,9 @@ object PomodoroWidgetPublisher {
     }
 
     fun bindNewWidget(context: Context, appWidgetId: Int) {
+        val app = context.applicationContext as com.nothing.nothingpomodoro.PomodoroApplication
         PomodoroWidgetSize.bindNewWidget(context, appWidgetId)
         refreshWidget(context, appWidgetId)
+        app.frontPageViewModel.syncWidgetFromPersistedSession()
     }
 }
