@@ -13,3 +13,7 @@
 .externalNativeBuild
 .cxx
 local.properties
+# Generated video-analysis images
+.video_frames/
+.video_frames_analysis/
+.video_widget_analysis/
