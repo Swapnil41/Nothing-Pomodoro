@@ -10,12 +10,12 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.nothing.nothingpomodoro.data.WorkspaceDataStore
-import com.nothing.nothingpomodoro.data.TimerSessionSnapshot
-import com.nothing.nothingpomodoro.data.WorkspaceSnapshot
 import com.nothing.nothingpomodoro.data.repository.SessionRepository
 import com.nothing.nothingpomodoro.model.SessionRecord
 import com.nothing.nothingpomodoro.model.Task
 import com.nothing.nothingpomodoro.model.TimerMode
+import com.nothing.nothingpomodoro.model.TimerSessionSnapshot
+import com.nothing.nothingpomodoro.model.WorkspaceSnapshot
 import com.nothing.nothingpomodoro.notification.TimerNotificationModel
 import com.nothing.nothingpomodoro.notification.TimerNotificationPublisher
 import com.nothing.nothingpomodoro.widget.PomodoroWidgetModel
@@ -308,7 +308,7 @@ class FrontPageViewModel(private val context: Context) : ViewModel() {
             initialDuration = initialDuration,
             isTimerRunning = state.isTimerRunning,
             isTimerPaused = state.isTimerPaused,
-            currentMode = state.currentMode,
+            currentMode = state.currentMode.name,
             currentSet = state.currentSet,
             timerMinutes = state.timerMinutes,
             timerSeconds = state.timerSeconds
@@ -341,7 +341,7 @@ class FrontPageViewModel(private val context: Context) : ViewModel() {
         initialDuration = session.initialDuration.coerceAtLeast(session.timeLeftSeconds)
         _uiState.update {
             it.copy(
-                currentMode = session.currentMode,
+                currentMode = session.timerMode(),
                 currentSet = session.currentSet,
                 isTimerRunning = session.isTimerRunning,
                 isTimerPaused = session.isTimerPaused,
