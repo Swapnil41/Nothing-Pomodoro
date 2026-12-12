@@ -17,3 +17,12 @@ local.properties
 .video_frames/
 .video_frames_analysis/
 .video_widget_analysis/
+
+# Android Studio local settings
+.idea/
+
+# Kotlin generated files
+.kotlin/
+
+# Generated video-analysis folders
+.video_frames_analysis_*/
